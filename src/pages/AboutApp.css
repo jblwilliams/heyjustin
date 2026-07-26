@@ -369,6 +369,10 @@
   overflow: hidden;
 }
 
+.about-list-item__icon--crown-dev-studios img {
+  padding: 5px;
+}
+
 .about-list-item__icon--crown {
   background: linear-gradient(180deg, #f5c842 0%, #d4a012 100%);
   color: #fff;

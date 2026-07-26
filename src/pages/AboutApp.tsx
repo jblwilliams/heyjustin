@@ -153,12 +153,6 @@ function AboutApp(): React.JSX.Element {
       logoSrc: goldmanSachsLogo,
       roles: [
         { title: 'Software Engineer', dates: 'Jul 2011 – Feb 2015' },
-      ],
-    },
-    {
-      company: 'Goldman Sachs',
-      logoSrc: goldmanSachsLogo,
-      roles: [
         { title: 'Summer Analyst', dates: 'Jun 2010 – Aug 2010' },
       ],
     },
@@ -284,7 +278,15 @@ function AboutApp(): React.JSX.Element {
                   key={`${experience.company}-${experience.roles[0]?.title}-${experience.roles[0]?.dates}`}
                   className="about-list-item"
                 >
-                  <div className="about-list-item__icon about-list-item__icon--logo">
+                  <div
+                    className={[
+                      'about-list-item__icon',
+                      'about-list-item__icon--logo',
+                      experience.company === 'Crown Dev Studios'
+                        ? 'about-list-item__icon--crown-dev-studios'
+                        : '',
+                    ].filter(Boolean).join(' ')}
+                  >
                     <img
                       src={experience.logoSrc}
                       alt={`${experience.company} logo`}
@@ -381,7 +383,7 @@ function AboutApp(): React.JSX.Element {
 
         <div className="about-section-group">
           <a
-            href="mailto:hello@crown.dev"
+            href="mailto:hi@crown.dev"
             className="about-cta"
           >
             <svg viewBox="0 0 24 24" fill="currentColor" className="about-cta__icon" aria-hidden="true">
