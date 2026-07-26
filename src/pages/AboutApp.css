@@ -119,27 +119,6 @@
 }
 
 /* ============================================
-   STAGGERED ENTRANCE ANIMATIONS
-   ============================================ */
-@keyframes slideUpFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.about-card--animate,
-.about-section-group--animate {
-  opacity: 0;
-  animation: slideUpFadeIn 0.4s ease-out forwards;
-  animation-delay: calc(var(--delay, 0) * 0.08s);
-}
-
-/* ============================================
    PROFILE CARD
    Inset contact card with photo
    ============================================ */

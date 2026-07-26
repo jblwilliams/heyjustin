@@ -11,9 +11,6 @@
   background: var(--photos-bg);
   overflow: hidden;
   color: #fff;
-
-  /* Entrance animation */
-  animation: fadeIn 0.3s ease-out;
 }
 
 /* ============================================
@@ -300,7 +297,7 @@
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  animation: viewerZoomIn 0.3s var(--spring-bounce);
+  animation: viewerZoomIn 0.3s var(--ios-launch-ease);
 }
 
 @keyframes viewerZoomIn {

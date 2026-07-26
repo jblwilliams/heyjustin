@@ -44,6 +44,12 @@ const apps: AppConfig[] = [
     path: '/about',
     icon: 'about',
   },
+  {
+    id: 'portfolio',
+    name: 'Portfolio',
+    path: '/portfolio',
+    icon: 'portfolio',
+  },
 ]
 
 function HomeScreen({ isHome, onOpenApp }: HomeScreenProps): React.JSX.Element {

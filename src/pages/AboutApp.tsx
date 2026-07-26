@@ -182,7 +182,7 @@ function AboutApp(): React.JSX.Element {
       </header>
 
       <div className="about-body">
-        <section className="about-card about-card--animate" style={{ '--delay': '0' } as React.CSSProperties}>
+        <section className="about-card">
           <div className="about-card__photo">
             <img
               src="/images/profile.jpg"
@@ -196,7 +196,7 @@ function AboutApp(): React.JSX.Element {
           <p className="about-card__title">Founder · ish | Human Centered AI Product Building | Ex-Director of Engineering @ Block, Cash App, Handy</p>
         </section>
 
-        <div className="about-section-group about-section-group--animate" style={{ '--delay': '1' } as React.CSSProperties}>
+        <div className="about-section-group">
           <h3 className="about-section-label">Bio</h3>
           <section className="about-section">
             <div className="about-section__content">
@@ -220,7 +220,7 @@ function AboutApp(): React.JSX.Element {
           </section>
         </div>
 
-        <div className="about-section-group about-section-group--animate" style={{ '--delay': '2' } as React.CSSProperties}>
+        <div className="about-section-group">
           <h3 className="about-section-label">At a glance</h3>
           <section className="about-section">
             <div className="about-section__stats">
@@ -234,7 +234,7 @@ function AboutApp(): React.JSX.Element {
           </section>
         </div>
 
-        <div className="about-section-group about-section-group--animate" style={{ '--delay': '3' } as React.CSSProperties}>
+        <div className="about-section-group">
           <h3 className="about-section-label">What I build</h3>
           <section className="about-section">
             <div className="about-section__list">
@@ -253,7 +253,7 @@ function AboutApp(): React.JSX.Element {
           </section>
         </div>
 
-        <div className="about-section-group about-section-group--animate" style={{ '--delay': '4' } as React.CSSProperties}>
+        <div className="about-section-group">
           <h3 className="about-section-label">Stack snapshot</h3>
           <section className="about-section">
             <div className="about-section__content">
@@ -275,7 +275,7 @@ function AboutApp(): React.JSX.Element {
           </section>
         </div>
 
-        <div className="about-section-group about-section-group--animate" style={{ '--delay': '5' } as React.CSSProperties}>
+        <div className="about-section-group">
           <h3 className="about-section-label">Experience</h3>
           <section className="about-section">
             <div className="about-section__list">
@@ -311,7 +311,7 @@ function AboutApp(): React.JSX.Element {
           </section>
         </div>
 
-        <div className="about-section-group about-section-group--animate" style={{ '--delay': '6' } as React.CSSProperties}>
+        <div className="about-section-group">
           <h3 className="about-section-label">Links</h3>
           <section className="about-section">
             <div className="about-section__list">
@@ -379,7 +379,7 @@ function AboutApp(): React.JSX.Element {
           </section>
         </div>
 
-        <div className="about-section-group about-section-group--animate" style={{ '--delay': '7' } as React.CSSProperties}>
+        <div className="about-section-group">
           <a
             href="mailto:hello@crown.dev"
             className="about-cta"

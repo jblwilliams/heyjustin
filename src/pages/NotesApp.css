@@ -10,9 +10,6 @@
   flex-direction: column;
   background: var(--notes-paper);
   overflow: hidden;
-
-  /* Entrance animation */
-  animation: fadeIn 0.3s ease-out;
 }
 
 /* ============================================
@@ -229,7 +226,7 @@
     overflow-x: hidden;
     padding: 0 16px 24px 56px;
     padding-top: 10px;
-    transition: transform 0.5s cubic-bezier(0.19, 1, 0.22, 1); /* iOS slide */
+    transition: transform var(--animation-nav-push) var(--ios-nav-ease); /* iOS slide */
     background-image: var(--notes-paper-background);
     background-repeat: var(--notes-paper-background-repeat);
     background-size: var(--notes-paper-background-size);
@@ -253,22 +250,28 @@
 
 /* When transitioning */
 .notes-view--slide-in-right {
-    animation: slideInFromRight 0.5s cubic-bezier(0.19, 1, 0.22, 1) forwards;
+    animation: slideInFromRight var(--animation-nav-push) var(--ios-nav-ease) forwards;
     z-index: 2;
 }
 
 .notes-view--slide-out-left {
-    animation: slideOutToLeft 0.5s cubic-bezier(0.19, 1, 0.22, 1) forwards;
+    animation: slideOutToLeft var(--animation-nav-push) var(--ios-nav-ease) forwards;
 }
 
 .notes-view--slide-in-left {
     visibility: visible;
-    animation: slideInFromLeft 0.5s cubic-bezier(0.19, 1, 0.22, 1) forwards;
+    animation: slideInFromLeft var(--animation-nav-push) var(--ios-nav-ease) forwards;
 }
 
 .notes-view--slide-out-right {
-    animation: slideOutToRight 0.5s cubic-bezier(0.19, 1, 0.22, 1) forwards;
+    animation: slideOutToRight var(--animation-nav-push) var(--ios-nav-ease) forwards;
     z-index: 2;
+}
+
+/* Shadow the pushed view casts over the list sliding away beneath it */
+.notes-view--slide-in-right,
+.notes-view--slide-out-right {
+    box-shadow: -3px 0 8px rgba(0, 0, 0, 0.28);
 }
 
 

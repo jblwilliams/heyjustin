@@ -264,9 +264,16 @@
   --spring-smooth: cubic-bezier(0.25, 0.1, 0.25, 1);
   --spring-snappy: cubic-bezier(0.4, 0, 0.2, 1);
 
+  /* SpringBoard app launch - decelerating zoom, never overshoots the screen */
+  --ios-launch-ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+  /* UINavigationController push/pop - symmetric ease-in-out */
+  --ios-nav-ease: cubic-bezier(0.42, 0, 0.58, 1);
+
   /* Animation durations */
   --animation-app-open: 0.4s;
   --animation-app-close: 0.35s;
+  --animation-nav-push: 0.35s;
   --animation-page-slide: 0.3s;
 
   /* ============================================

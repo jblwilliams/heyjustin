@@ -40,48 +40,84 @@
 }
 
 /* ============================================
-   APP OPENING ANIMATION
-   Zoom in from icon position to full screen
+   APP LAUNCH MORPH
+   One registered scalar drives the whole animation, and both the scale and the
+   corner radius are derived from it. That coupling is the point: a transform
+   scales the element's own border-radius too, so a declared 13px lands at
+   sub-pixel once the window is icon-sized - a sharp-cornered rectangle sitting
+   on top of a rounded icon, which reads as two separate objects. Deriving the
+   radius from the same scalar lets it divide the scale back out, so the window
+   and the icon share one continuous outline the whole way.
    ============================================ */
-.app-container--opening {
-  animation: appOpen var(--animation-app-open) var(--spring-bounce) forwards;
+@property --app-launch-progress {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
 }
 
-/* ============================================
-   APP CLOSING ANIMATION
-   Zoom out from full screen back to icon position
-   ============================================ */
+/* 0 = collapsed onto the icon, 1 = filling the screen */
+.app-container--opening,
 .app-container--closing {
-  animation: appClose var(--animation-app-close) var(--spring-smooth) forwards;
+  /* The start scale is non-uniform so the window begins at the icon's actual
+     footprint (SpringBoard scales the launch image from the icon frame, so the
+     aspect ratio distorts). Supplied per icon from JS, with a fallback roughly
+     sized for the iPhone layout. */
+  --app-scale-x: calc(
+    var(--app-start-scale-x, 0.16) +
+    (1 - var(--app-start-scale-x, 0.16)) * var(--app-launch-progress)
+  );
+  --app-scale-y: calc(
+    var(--app-start-scale-y, 0.09) +
+    (1 - var(--app-start-scale-y, 0.09)) * var(--app-launch-progress)
+  );
+
+  transform: scale(var(--app-scale-x), var(--app-scale-y));
+
+  /* Dividing out the scale keeps the radius the viewer actually sees pinned to
+     the icon's own radius, flattening to square only as the window fills the
+     screen. The two axes need different divisors because the scale is
+     non-uniform - without that the corners come out elliptical. */
+  border-radius:
+    calc(
+      var(--app-icon-radius, 13px) * (1 - var(--app-launch-progress)) /
+      var(--app-scale-x)
+    )
+    / calc(
+      var(--app-icon-radius, 13px) * (1 - var(--app-launch-progress)) /
+      var(--app-scale-y)
+    );
 }
 
-/* ============================================
-   APP OPEN/CLOSE KEYFRAMES
-   These scale from the transform-origin point
-   ============================================ */
+.app-container--opening {
+  animation: appOpen var(--animation-app-open) var(--ios-launch-ease) forwards;
+}
+
+.app-container--closing {
+  animation: appClose var(--animation-app-close) var(--ios-launch-ease) forwards;
+}
+
+/* The opening zoom has no fade: the window is opaque from the first frame. */
 @keyframes appOpen {
   from {
-    transform: scale(0.15);
-    opacity: 0;
-    border-radius: var(--icon-border-radius);
+    --app-launch-progress: 0;
   }
   to {
-    transform: scale(1);
-    opacity: 1;
-    border-radius: 0;
+    --app-launch-progress: 1;
   }
 }
 
 @keyframes appClose {
   from {
-    transform: scale(1);
+    --app-launch-progress: 1;
     opacity: 1;
-    border-radius: 0;
+  }
+  /* Stays opaque through the shrink, fades only as it lands on the icon */
+  70% {
+    opacity: 1;
   }
   to {
-    transform: scale(0.15);
+    --app-launch-progress: 0;
     opacity: 0;
-    border-radius: var(--icon-border-radius);
   }
 }
 

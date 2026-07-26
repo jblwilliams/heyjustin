@@ -1,0 +1,637 @@
+/* ============================================
+   PortfolioApp Styles
+   iOS 6 App Store Style
+   ============================================ */
+
+.portfolio-app {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--contacts-bg);
+  overflow: hidden;
+}
+
+/* ============================================
+   BODY
+   Linen texture background (matches About)
+   ============================================ */
+.portfolio-body {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  background:
+    var(--texture-linen),
+    linear-gradient(180deg, #e8e8e8 0%, #dcdcdc 100%);
+}
+
+/* ============================================
+   VIEW TRANSITIONS
+   Push/pop navigation matching NotesApp
+   ============================================ */
+.portfolio-view {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.portfolio-view--active {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.portfolio-view--hidden-left {
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.portfolio-view--slide-in-right {
+  animation: slideInFromRight var(--animation-nav-push) var(--ios-nav-ease) forwards;
+}
+
+.portfolio-view--slide-out-right {
+  animation: slideOutToRight var(--animation-nav-push) var(--ios-nav-ease) forwards;
+}
+
+.portfolio-view--slide-out-left {
+  animation: slideOutToLeft var(--animation-nav-push) var(--ios-nav-ease) forwards;
+}
+
+.portfolio-view--slide-in-left {
+  animation: slideInFromLeft var(--animation-nav-push) var(--ios-nav-ease) forwards;
+}
+
+/* Shadow the pushed view casts over the list sliding away beneath it */
+.portfolio-view--slide-in-right,
+.portfolio-view--slide-out-right {
+  box-shadow: -3px 0 8px rgba(0, 0, 0, 0.28);
+}
+
+/* ============================================
+   BROWSE VIEW - Responsive workboard
+   ============================================ */
+.portfolio-list {
+  --portfolio-gap: clamp(12px, 1.8vw, 20px);
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: clamp(20px, 3.2vw, 48px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(250px, 1fr));
+  grid-auto-rows: 232px;
+  gap: var(--portfolio-gap);
+}
+
+/* ============================================
+   PRODUCT CARD (Browse View)
+   ============================================ */
+.portfolio-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 188px;
+  padding: clamp(18px, 2vw, 28px);
+  background: var(--contacts-card-bg);
+  border-radius: 14px;
+  border: 1px solid var(--contacts-border);
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.1),
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  cursor: pointer;
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out, background 0.15s ease-out;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+}
+
+.portfolio-card:hover {
+  background: linear-gradient(145deg, #fff 0%, #f4f8fb 100%);
+  box-shadow:
+    0 10px 24px rgba(35, 61, 86, 0.14),
+    0 2px 5px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  transform: translateY(-3px);
+}
+
+.portfolio-card:active {
+  background: #007aff;
+}
+
+.portfolio-card:active .portfolio-card__name,
+.portfolio-card:active .portfolio-card__company,
+.portfolio-card:active .portfolio-card__tagline {
+  color: #fff;
+  text-shadow: none;
+}
+
+.portfolio-card:active .portfolio-card__arrow {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* Card icon */
+.portfolio-card__icon {
+  width: clamp(52px, 5vw, 68px);
+  height: clamp(52px, 5vw, 68px);
+  border-radius: 14px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.portfolio-card__icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.portfolio-card__icon--crown-dev-studios img,
+.portfolio-card__icon--proto-fleet img,
+.portfolio-detail__icon--crown-dev-studios img,
+.portfolio-detail__icon--proto-fleet img {
+  padding: 9px;
+}
+
+/* Card content */
+.portfolio-card__content {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.portfolio-card__topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.portfolio-card__name {
+  font-size: clamp(19px, 2vw, 25px);
+  font-weight: 600;
+  color: #1a1a1a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.portfolio-card__company {
+  font-size: 11px;
+  color: #53789f;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.portfolio-card__period {
+  flex: none;
+  color: #7e8994;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.portfolio-card__tagline {
+  font-size: 14px;
+  color: #666;
+  line-height: 1.35;
+}
+
+@media (min-width: 1080px) {
+  .portfolio-list {
+    grid-template-columns: repeat(3, minmax(240px, 1fr));
+  }
+}
+
+@media (min-width: 1360px) {
+  .portfolio-list {
+    grid-template-columns: repeat(4, minmax(230px, 1fr));
+  }
+}
+
+/* ============================================
+   DETAIL VIEW
+   ============================================ */
+.portfolio-detail {
+  padding: 20px 16px;
+}
+
+/* Detail header section */
+.portfolio-detail__header {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.portfolio-detail__icon {
+  width: 80px;
+  height: 80px;
+  border-radius: 16px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.2),
+    0 1px 4px rgba(0, 0, 0, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.portfolio-detail__icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.portfolio-detail__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.portfolio-detail__name {
+  font-size: 22px;
+  font-weight: bold;
+  color: #1a1a1a;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+  letter-spacing: -0.3px;
+  margin: 0;
+}
+
+.portfolio-detail__company {
+  font-size: 14px;
+  color: #6d84a2;
+  font-weight: 500;
+}
+
+.portfolio-detail__role {
+  font-size: 14px;
+  color: #666;
+}
+
+.portfolio-detail__period {
+  font-size: 12px;
+  color: #999;
+  margin-top: 2px;
+}
+
+/* Description section */
+.portfolio-detail__section {
+  margin-bottom: 20px;
+}
+
+.portfolio-detail__section-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6d84a2;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 0 0 6px 2px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.portfolio-detail__card {
+  background: var(--contacts-card-bg);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.1),
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  border: 1px solid var(--contacts-border);
+}
+
+.portfolio-detail__card--screenshots {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.portfolio-detail__description {
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #1a1a1a;
+  margin: 0;
+}
+
+/* ============================================
+   SCREENSHOT GALLERY
+   Horizontal scroll with snap
+   ============================================ */
+.portfolio-screenshots {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  gap: 12px;
+  padding: 0 0 8px;
+  scroll-padding-left: 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.portfolio-screenshots::-webkit-scrollbar {
+  display: none;
+}
+
+.portfolio-screenshot {
+  flex-shrink: 0;
+  width: 200px;
+  border-radius: 8px;
+  overflow: hidden;
+  scroll-snap-align: start;
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.15),
+    0 1px 3px rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.portfolio-screenshot img,
+.portfolio-screenshot video {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.portfolio-screenshots--desktop {
+  display: block;
+  columns: 2 320px;
+  column-gap: 16px;
+  overflow-x: visible;
+  scroll-snap-type: none;
+}
+
+.portfolio-screenshots--desktop:has(.portfolio-screenshot:only-child) {
+  columns: auto;
+}
+
+.portfolio-screenshots--desktop .portfolio-screenshot {
+  display: inline-block;
+  width: 100%;
+  margin: 0 0 16px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  break-inside: avoid;
+  overflow: visible;
+}
+
+.portfolio-screenshots--desktop .portfolio-screenshot:only-child {
+  max-width: 920px;
+}
+
+.portfolio-screenshots--desktop .portfolio-screenshot img {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+@media (max-width: 760px) {
+  .portfolio-screenshots--desktop {
+    columns: 1;
+  }
+}
+
+/* ============================================
+   TECHNOLOGY TAGS
+   Reuses About app tag pattern
+   ============================================ */
+.portfolio-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.portfolio-tag {
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 16px;
+  cursor: default;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* Tag category colors - reuse About app palette */
+.portfolio-tag--mobile {
+  background: linear-gradient(180deg, #5ac8fa 0%, #48b8ea 100%);
+  color: #fff;
+  border: 1px solid #32a3d9;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.15);
+}
+
+.portfolio-tag--web {
+  background: linear-gradient(180deg, #ffd60a 0%, #ffb700 100%);
+  color: #fff;
+  border: 1px solid #d18f00;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.18);
+}
+
+.portfolio-tag--architecture {
+  background: linear-gradient(180deg, #af52de 0%, #9f42ce 100%);
+  color: #fff;
+  border: 1px solid #8f32be;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.15);
+}
+
+.portfolio-tag--ai {
+  background: linear-gradient(180deg, #ff9500 0%, #e88500 100%);
+  color: #fff;
+  border: 1px solid #d07500;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.15);
+}
+
+.portfolio-tag--infra {
+  background: linear-gradient(180deg, #8e8e93 0%, #6e6e73 100%);
+  color: #fff;
+  border: 1px solid #5c5c60;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.15);
+}
+
+.portfolio-tag--security {
+  background: linear-gradient(180deg, #ff3b30 0%, #d70015 100%);
+  color: #fff;
+  border: 1px solid #b40012;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.15);
+}
+
+.portfolio-tag--data {
+  background: linear-gradient(180deg, #34c759 0%, #2db24f 100%);
+  color: #fff;
+  border: 1px solid #229a42;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.15);
+}
+
+.portfolio-tag--leadership {
+  background: linear-gradient(180deg, #4cd964 0%, #3cc454 100%);
+  color: #fff;
+  border: 1px solid #2eb344;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.15);
+}
+
+/* ============================================
+   CTA BUTTON
+   ============================================ */
+.portfolio-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 24px;
+  margin: 0 auto 20px;
+  max-width: 260px;
+
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+  text-decoration: none;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25);
+
+  background: linear-gradient(180deg, #4ca7ff 0%, #1e7bd9 50%, #0062c4 51%, #0070e0 100%);
+  border: 1px solid #0055b0;
+  border-radius: 10px;
+
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+
+  transition: all 0.12s ease-out;
+}
+
+.portfolio-cta:hover {
+  background: linear-gradient(180deg, #5cb7ff 0%, #2e8be9 50%, #1072d4 51%, #1080f0 100%);
+}
+
+.portfolio-cta:active {
+  background: linear-gradient(180deg, #0062c4 0%, #0055b0 50%, #004a9a 51%, #0055b0 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.3),
+    0 1px 0 rgba(255, 255, 255, 0.1);
+  transform: translateY(1px);
+}
+
+.portfolio-cta__icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ============================================
+   RESPONSIVE ADJUSTMENTS
+   ============================================ */
+@media (max-width: 620px) {
+  .portfolio-list {
+    display: flex;
+    flex-direction: column;
+    padding: 18px 14px 24px;
+    gap: 10px;
+  }
+
+  .portfolio-card {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    min-height: 0;
+    padding: 12px 14px;
+    border-radius: 10px;
+  }
+
+  .portfolio-card:hover {
+    transform: none;
+  }
+
+  .portfolio-card__icon {
+    grid-row: 1;
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+  }
+
+  .portfolio-card__content {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 2px;
+  }
+
+  .portfolio-card__topline {
+    display: block;
+  }
+
+  .portfolio-card__name {
+    font-size: 16px;
+    line-height: 1.15;
+  }
+
+  .portfolio-card__company {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .portfolio-card__period {
+    display: none;
+  }
+
+  .portfolio-card__tagline {
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+}
+
+@media (max-width: 400px) {
+  .portfolio-list {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .portfolio-detail {
+    padding: 16px 12px;
+  }
+
+  .portfolio-detail__icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 14px;
+  }
+
+  .portfolio-detail__name {
+    font-size: 20px;
+  }
+
+  .portfolio-tags {
+    gap: 6px;
+    padding: 12px;
+  }
+
+  .portfolio-tag {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+
+  .portfolio-screenshot {
+    width: 160px;
+  }
+}
