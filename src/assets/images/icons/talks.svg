@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7899bd"/>
+      <stop offset=".48" stop-color="#345783"/>
+      <stop offset=".63" stop-color="#24487f"/>
+      <stop offset="1" stop-color="#bcecff"/>
+    </linearGradient>
+    <radialGradient id="vignette" cx=".5" cy=".42" r=".76">
+      <stop offset=".38" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0e315d" stop-opacity=".28"/>
+    </radialGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#73310f"/>
+      <stop offset=".16" stop-color="#9d4819"/>
+      <stop offset=".52" stop-color="#bc6428"/>
+      <stop offset=".82" stop-color="#8a3b12"/>
+      <stop offset="1" stop-color="#5d2409"/>
+    </linearGradient>
+    <linearGradient id="woodLip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#df8439"/>
+      <stop offset=".24" stop-color="#a94f1b"/>
+      <stop offset=".76" stop-color="#6c2909"/>
+      <stop offset="1" stop-color="#321005"/>
+    </linearGradient>
+    <linearGradient id="column" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#343f54"/>
+      <stop offset=".18" stop-color="#7c91ad"/>
+      <stop offset=".42" stop-color="#dce4eb"/>
+      <stop offset=".56" stop-color="#f7fafc"/>
+      <stop offset=".76" stop-color="#6d7b98"/>
+      <stop offset="1" stop-color="#273449"/>
+    </linearGradient>
+    <radialGradient id="base" cx=".42" cy=".22" r=".72">
+      <stop offset="0" stop-color="#f7fbfd"/>
+      <stop offset=".45" stop-color="#cbd4dc"/>
+      <stop offset=".78" stop-color="#718095"/>
+      <stop offset="1" stop-color="#273349"/>
+    </radialGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#e8eaeb"/>
+    </linearGradient>
+    <filter id="objectShadow" x="-25%" y="-25%" width="150%" height="175%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2.4" flood-color="#092345" flood-opacity=".72"/>
+    </filter>
+    <filter id="paperShadow" x="-25%" y="-25%" width="150%" height="175%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#351407" flood-opacity=".72"/>
+    </filter>
+    <clipPath id="woodClip">
+      <path d="M23 19h74c3 0 4 2 5 5l6 41H12l7-41c0-3 2-5 4-5z"/>
+    </clipPath>
+  </defs>
+
+  <rect width="120" height="120" fill="url(#background)"/>
+  <rect width="120" height="120" fill="url(#vignette)"/>
+  <ellipse cx="60" cy="110" rx="29" ry="5" fill="#12335c" opacity=".28"/>
+
+  <g filter="url(#objectShadow)" transform="translate(3 3) scale(.95)">
+    <path d="M53 67h14l-3 30h-8z" fill="url(#column)"/>
+    <path d="M54 94h12v6H54z" fill="url(#column)"/>
+    <ellipse cx="60" cy="103" rx="24" ry="10" fill="url(#base)" stroke="#526078" stroke-width="1"/>
+    <ellipse cx="60" cy="100.5" rx="20" ry="6.5" fill="#edf3f6" opacity=".34"/>
+
+    <path d="M23 19h74c3 0 4 2 5 5l6 41H12l7-41c0-3 2-5 4-5z" fill="url(#wood)" stroke="#4b1906" stroke-width="1.5"/>
+
+    <g clip-path="url(#woodClip)" fill="none" stroke-linecap="round">
+      <path d="M13 28c15 3 27-4 43-1s27-2 47 1M12 35c18-4 28 3 45 0s30 3 48-1M11 45c18 3 31-3 47 0s28-2 49 1M10 55c20-4 31 3 50-1s30 3 48 0" stroke="#e38b48" stroke-width="1.1" opacity=".28"/>
+      <path d="M17 31c10-3 14 2 23 0M69 39c12-3 20 1 33-2M24 51c16-3 22 2 35-1M74 58c9-2 17 1 26-1" stroke="#4e1907" stroke-width=".9" opacity=".34"/>
+    </g>
+
+    <g filter="url(#paperShadow)" transform="rotate(.8 61 44)">
+      <rect x="42" y="32" width="38" height="26" rx="1" fill="url(#paper)" stroke="#9da4a9" stroke-width=".8"/>
+      <rect x="45" y="34.5" width="32" height="5" fill="#3977cb"/>
+      <path d="M48 43h10M48 46h9M48 49h10M48 52h8" stroke="#7d858a" stroke-width="1" stroke-linecap="round"/>
+      <rect x="61" y="49" width="3" height="5" fill="#6e73e5"/>
+      <rect x="66" y="46" width="3" height="8" fill="#48a8df"/>
+      <rect x="71" y="42" width="3" height="12" fill="#9ed13c"/>
+      <rect x="76" y="39" width="3" height="15" fill="#ef7b35"/>
+    </g>
+
+    <path d="M28 29C25 17 32 9 43 8" fill="none" stroke="#dce6ed" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M28 29C25 17 32 9 43 8" fill="none" stroke="#5e6a79" stroke-width=".65" stroke-dasharray="1.2 1.2" stroke-linecap="round"/>
+    <ellipse cx="28" cy="30" rx="3.2" ry="3.8" fill="url(#base)" stroke="#4c586a" stroke-width=".8"/>
+    <g transform="rotate(4 47 8)">
+      <rect x="41" y="5.5" width="13" height="6" rx="3" fill="#20262d"/>
+      <path d="M43 6.5v4M46 6v5M49 6v5" stroke="#a6b1bb" stroke-width=".7"/>
+      <circle cx="52.5" cy="8.5" r="2" fill="#0e1217"/>
+    </g>
+
+    <path d="M11 64h98l-3 8H14z" fill="url(#woodLip)" stroke="#431506" stroke-width="1.2"/>
+    <path d="M13 64h94" stroke="#ed9c54" stroke-width="1.4" opacity=".72"/>
+    <path d="M16 70h88" stroke="#2b0c03" stroke-width="1.2" opacity=".75"/>
+  </g>
+</svg>

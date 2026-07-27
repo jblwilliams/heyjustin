@@ -60,8 +60,11 @@
   );
   border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: 20px;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+
+  /* Deliberately no backdrop-filter. Over a WebGL canvas that repaints every
+     frame it forces a compositor readback and re-blur per frame, and the
+     six-layer inset shadow below already reads as glass on a wallpaper this
+     low-contrast. */
 
   /* Depth and shine effects */
   box-shadow:
@@ -92,7 +95,16 @@
   }
 }
 
-/* Hide dock when empty */
+/* NOTE: the dock element is self-closing in HomeScreen.tsx, so this rule hides it
+   unconditionally - every frosted-glass declaration above, plus the dockSlideUp
+   keyframe, is currently unreachable, while the grid still reserves 100-130px of
+   bottom padding for a shelf that isn't drawn.
+
+   iOS 6 did always show the shelf, so this is worth turning on - but an EMPTY
+   shelf is a design decision (iOS 6's always held four apps), and the current
+   styling renders as a small floating rounded rect rather than the full-width bar
+   the era used. Either put something in it or size it as a full-width shelf;
+   until then it stays hidden rather than half-right. */
 .dock:empty {
   display: none;
 }
@@ -123,8 +135,18 @@
 
 /* Tablet and up - more spacing */
 @media (min-width: 768px) {
+  /* Fit as many columns as the width allows, so a row breaks only when there is
+     genuinely no room for the next icon rather than at a hardcoded count. The
+     160px floor reproduces the previous repeat(6, 1fr) pitch at typical desktop
+     widths and keeps it there as the window grows.
+
+     auto-FILL, not auto-fit: auto-fit collapses the empty trailing tracks, which
+     would let a part-full row stretch its icons across the whole width. Filling
+     keeps the pitch constant and the grid packed to the left, which is how a
+     Springboard lays out - and no margin-inline:auto, since the group is meant to
+     be left-aligned, not centred. */
   .home-screen__grid {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
     row-gap: 32px;
     padding: 32px 40px 130px;
   }

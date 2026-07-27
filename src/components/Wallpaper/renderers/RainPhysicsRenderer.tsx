@@ -157,12 +157,14 @@ const RainPlane: React.FC<{ width: number; height: number }> = ({ width, height 
           return vec2(mask, rim);
         }
 
+        // three prepends "#define texture2DLodEXT textureLod" to every non-raw
+        // ShaderMaterial, so this needs no extension guard. The #ifdef on
+        // GL_EXT_shader_texture_lod that used to wrap it could never match -
+        // that macro only exists on WebGL1, and three has been WebGL2-only
+        // since r163 - so every sample fell through to mip 0 and "focus" was
+        // computed per fragment and discarded.
         vec4 texLod(sampler2D sampler, vec2 uv, float lod) {
-          #ifdef GL_EXT_shader_texture_lod
-            return texture2DLodEXT(sampler, uv, lod);
-          #else
-            return texture2D(sampler, uv);
-          #endif
+          return texture2DLodEXT(sampler, uv, clamp(lod, 0., 10.));
         }
 
         void main() {
@@ -218,27 +220,32 @@ const RainPlane: React.FC<{ width: number; height: number }> = ({ width, height 
           col *= mix(vec3(1.), vec3(.8, .9, 1.3), thunderMix);
           float fadeSeconds = max(uFadeSeconds, 0.0);
           float fade = fadeSeconds <= 0.0 ? 1.0 : S(0., fadeSeconds, T);
-          float lightning = sin(t2 * sin(t2 * 10.));
-          lightning *= pow(max(0., sin(t2 + sin(t2))), 10.);
-          col *= 1. + lightning * fade * uEnableThunder;
+          // A single non-negative lobe per burst. The sin(t2 * sin(t2 * 10.))
+          // factor this replaces was signed, so the wallpaper dimmed as often as
+          // it flashed, and its inner term oscillated several times per burst -
+          // a full-viewport flicker above 3Hz.
+          float lightning = pow(max(0., sin(t2 + sin(t2))), 10.);
+          col *= 1. + lightning * .35 * fade * uEnableThunder;
           col *= 1. - dot(UV - .5, UV - .5);
-          gl_FragColor = vec4(col, fade);
+          // The texture is uploaded as SRGB8_ALPHA8, so samples arrive linear and
+          // every term above composites linearly. Without this encode the whole
+          // wallpaper shipped about 1.5 stops dark - #4fa5b5 displayed as ~#146076.
+          gl_FragColor = linearToOutputTexel(vec4(col, fade));
         }
       `,
       transparent: true,
       depthWrite: false
     });
 
-    (shader as THREE.ShaderMaterial & { extensions: { shaderTextureLOD?: boolean } }).extensions = {
-      ...(shader.extensions || {}),
-      shaderTextureLOD: true
-    };
-
     return shader;
   }, [windowTexture]);
 
   useFrame((_, delta) => {
-    material.uniforms.iTime.value += delta;
+    // r3f's delta is unclamped, so the first frame back from a backgrounded tab
+    // carries the whole gap - enough to snap the zoom drift a full cycle in one
+    // frame. Cap it rather than wrapping iTime: the two drop layers have
+    // different periods, so any wrap point teleports one of them.
+    material.uniforms.iTime.value += Math.min(delta, 1 / 30);
     const dpr = gl.getPixelRatio();
     material.uniforms.iResolution.value.set(
       size.width * dpr,

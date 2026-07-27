@@ -1,110 +1,193 @@
 # heyjustin.dev
 
-A personal website with an iOS 6 skeuomorphic aesthetic. Built as a love letter to the golden era of mobile design.
+A personal website presented as an iOS 6 device. It combines skeuomorphic app
+design, a live water wallpaper, and app-launch transitions with Justin's writing,
+work, photography, and presentations.
 
-## Features
+## Apps
 
-- **iOS 6-inspired design**: Skeuomorphic icons with gloss effects, leather textures, lined notepad paper
-- **Three "apps"**:
-  - **Notes**: Blog posts styled like the classic iOS Notes app with yellow lined paper
-  - **About**: Contact card-style bio with brushed metal and linen textures  
-  - **Photos**: Photo gallery with iOS-style grid and fullscreen viewer
-- **Responsive**: Works on desktop (displays as an iPhone frame) and mobile (fullscreen)
-- **Static site**: Easy deployment to GitHub Pages, Vercel, Netlify, etc.
+- **Notes** - Markdown articles on a lined legal pad, with rich link embeds.
+- **Photos** - Generated photo albums with responsive image sizes and a
+  fullscreen viewer.
+- **About** - Contact-card biography and career history.
+- **Portfolio** - Product work, case-study details, screenshots, and videos.
+- **Talks** - A presentation library with landscape slides, swipe and keyboard
+  navigation, thumbnails, zoom, fullscreen mode, and PDF downloads.
+
+The device also includes an animated lock screen, a procedural rain wallpaper,
+an iOS-style status bar and hardware frame, and icon-to-app launch animations.
 
 ## Tech Stack
 
-- React 19.2 + TypeScript 5.9
-- Vite 7.2
-- Vanilla CSS (no Tailwind/frameworks)
-- React Router 7 for navigation
+- React 19
+- TypeScript 5.9
+- Vite 7
+- React Router 7
+- React Three Fiber and Three.js
+- React Markdown and Remark GFM
+- Vanilla CSS
+- Sharp and ExifTool for the photo import pipeline
 
 ## Getting Started
 
 ```bash
-# Install dependencies (using bun)
-bun install
-
-# Or with npm
 npm install
-
-# Run development server
-bun run dev
-
-# Build for production
-bun run build
-
-# Type check
-bun run typecheck
-
-# Preview production build
-bun run preview
+npm run dev
 ```
 
-## Deployment
+The development server runs on the port configured in `vite.config.ts`.
 
-### GitHub Pages
+### Checks
 
-1. Update `vite.config.ts` to set `base` to your repo name:
-   ```ts
-   export default defineConfig({
-     base: '/your-repo-name/',
-     plugins: [react()],
-   })
-   ```
+```bash
+npm run build
+npm run lint
+npm run preview
+```
 
-2. Build and deploy:
-   ```bash
-   bun run build
-   # Deploy the `dist` folder to GitHub Pages
-   ```
+Production output is written to `dist/`.
 
-### Other Platforms
+## Routes
 
-The `dist` folder contains static files that can be deployed to any static hosting service.
+| Route | App |
+| --- | --- |
+| `/` | Home screen |
+| `/about` | About |
+| `/notes` | Notes library |
+| `/notes/:slug` | Note detail |
+| `/photos` | Photo albums |
+| `/portfolio` | Portfolio |
+| `/talks` | Talks library |
+| `/talks/:slug` | Presentation viewer |
 
 ## Adding Content
 
-### Blog Posts (Notes)
+### Notes
 
-Edit `src/pages/NotesApp.tsx` and add entries to the `notes` array:
+Add a Markdown file to `src/content/notes/` with frontmatter:
 
-```typescript
-{
-  slug: 'my-post-slug',
-  title: 'Post Title',
-  date: 'December 7, 2024',
-  preview: 'First line preview...',
-  content: `Full markdown-like content here...`,
-}
+```markdown
+---
+slug: example-note
+title: Example Note
+date: 2026-07-26
+preview: A short description shown in the Notes list.
+---
+
+The note body supports Markdown and GFM.
 ```
+
+Standalone Twitter/X and Substack links can render as rich cards. Refresh their
+cached metadata after adding or changing embeds:
+
+```bash
+npm run fetch-embeds
+```
+
+### Talks
+
+Talk metadata lives in `src/data/talks.ts`. Each talk defines its title, slug,
+slide count, slide titles, cover image, PDF path, and slide asset paths.
+
+Static assets follow this layout:
+
+```text
+public/talks/
+└── presentation-slug/
+    ├── Presentation-Name.pdf
+    └── slides/
+        ├── slide-01.jpg
+        ├── slide-02.jpg
+        └── ...
+```
+
+The current deck was rendered at 2400 × 1350 so it remains sharp on high-density
+landscape displays:
+
+```bash
+pdftoppm \
+  -jpeg \
+  -r 180 \
+  -jpegopt quality=90,progressive=y,optimize=y \
+  /path/to/presentation.pdf \
+  public/talks/presentation-slug/slides/slide
+```
+
+Copy the original PDF into the presentation directory, then add its metadata to
+the `talks` array.
 
 ### Photos
 
-1. Add images to `public/images/`
-2. Update the `photos` array in `src/pages/PhotosApp.tsx`
+Album definitions live in `src/data/albums.config.json`. Source images are
+assigned to albums using their metadata keywords. Importing generates 600px,
+1600px, and 2600px variants and refreshes
+`src/data/albums.generated.json`.
 
-### About Info
+```bash
+npm run import-photos -- /path/to/source-images
+```
 
-Edit the content directly in `src/pages/AboutApp.tsx`
+### Portfolio
 
-## Customization
+Portfolio entries live in `src/data/products.ts`. Supporting images and videos
+are stored under `public/images/products/`.
 
-- **Wallpaper**: Edit the `.wallpaper` CSS class in `src/App.css`
-- **Colors**: Modify CSS variables in `src/styles/variables.css`
-- **Icons**: Edit icon styles in `src/components/AppIcon.css`
+### About
+
+About content is maintained in `src/pages/AboutApp.tsx`.
 
 ## Project Structure
 
-```
+```text
 src/
-├── components/        # Reusable components (AppIcon)
-├── pages/            # App screens (HomeScreen, NotesApp, AboutApp, PhotosApp)
-├── styles/           # CSS variables and shared styles
-├── App.tsx           # Main app with routing
-├── main.tsx          # Entry point
-└── vite-env.d.ts     # Vite type definitions
+├── assets/
+│   └── images/icons/       # App icon artwork
+├── components/
+│   ├── embeds/             # Rich Markdown embeds
+│   ├── LockScreen/         # Animated lock screen
+│   ├── Wallpaper/          # Procedural rain wallpaper
+│   ├── AppHeader.tsx
+│   ├── AppIcon.tsx
+│   └── DeviceFrame.tsx
+├── content/
+│   └── notes/              # Markdown articles
+├── data/
+│   ├── albums.ts
+│   ├── notes.ts
+│   ├── products.ts
+│   └── talks.ts
+├── pages/                  # The five app interfaces
+├── styles/                 # Shared tokens and global styles
+├── App.tsx                 # Routing and app-launch lifecycle
+└── main.tsx
+
+public/
+├── images/                 # Photo and portfolio media
+└── talks/                  # Presentation slides and PDFs
 ```
+
+## Design System
+
+- Shared visual tokens: `src/styles/variables.css`
+- App icons: `src/components/AppIcon.css`
+- Device hardware and status bar: `src/components/DeviceFrame.css`
+- App launch and close transitions: `src/App.css`
+
+The interface intentionally follows the visual language of iOS 6: glossy icons,
+textured navigation bars, physical depth, compact type, and direct-manipulation
+motion.
+
+## Deployment
+
+Build the static site with:
+
+```bash
+npm run build
+```
+
+Deploy `dist/` to a static host. The repository includes `public/_redirects` so
+hosts that support Netlify-style redirects can serve React Router deep links
+through `index.html`.
 
 ## License
 

@@ -22,7 +22,9 @@
   position: absolute;
   inset: 0;
   z-index: var(--z-app);
-  background: rgba(0, 0, 0, 0.95);
+  /* Fully opaque - anything translucent here lets the icon show through the
+     window during the morph, which breaks the illusion of a single object. */
+  background: #000;
   overflow: hidden;
 
   /* Transform origin is set dynamically via CSS variables from the icon position */
@@ -43,7 +45,7 @@
    APP LAUNCH MORPH
    One registered scalar drives the whole animation, and both the scale and the
    corner radius are derived from it. That coupling is the point: a transform
-   scales the element's own border-radius too, so a declared 13px lands at
+   scales the element's own border-radius too, so a declared 10.5px lands at
    sub-pixel once the window is icon-sized - a sharp-cornered rectangle sitting
    on top of a rounded icon, which reads as two separate objects. Deriving the
    radius from the same scalar lets it divide the scale back out, so the window
@@ -51,17 +53,18 @@
    ============================================ */
 @property --app-launch-progress {
   syntax: '<number>';
-  inherits: false;
+  /* Inherited so the content layer inside can read the same animated value */
+  inherits: true;
   initial-value: 1;
 }
 
 /* 0 = collapsed onto the icon, 1 = filling the screen */
 .app-container--opening,
 .app-container--closing {
-  /* The start scale is non-uniform so the window begins at the icon's actual
-     footprint (SpringBoard scales the launch image from the icon frame, so the
-     aspect ratio distorts). Supplied per icon from JS, with a fallback roughly
-     sized for the iPhone layout. */
+  /* The FRAME's scale. Non-uniform on purpose: it has to land on the icon's
+     actual square footprint, so it collapses harder horizontally than
+     vertically. Supplied per icon from JS, with a fallback roughly sized for
+     the iPhone layout. */
   --app-scale-x: calc(
     var(--app-start-scale-x, 0.16) +
     (1 - var(--app-start-scale-x, 0.16)) * var(--app-launch-progress)
@@ -69,6 +72,14 @@
   --app-scale-y: calc(
     var(--app-start-scale-y, 0.09) +
     (1 - var(--app-start-scale-y, 0.09)) * var(--app-launch-progress)
+  );
+
+  /* The CONTENT's scale - a single factor, so the screen never deforms. It's the
+     larger of the frame's two axes so the content always covers the collapsed
+     frame rather than leaving a gutter inside it. */
+  --app-uniform: calc(
+    var(--app-start-uniform, 0.16) +
+    (1 - var(--app-start-uniform, 0.16)) * var(--app-launch-progress)
   );
 
   transform: scale(var(--app-scale-x), var(--app-scale-y));
@@ -79,13 +90,38 @@
      non-uniform - without that the corners come out elliptical. */
   border-radius:
     calc(
-      var(--app-icon-radius, 13px) * (1 - var(--app-launch-progress)) /
+      var(--app-icon-radius, 10.5px) * (1 - var(--app-launch-progress)) /
       var(--app-scale-x)
     )
     / calc(
-      var(--app-icon-radius, 13px) * (1 - var(--app-launch-progress)) /
+      var(--app-icon-radius, 10.5px) * (1 - var(--app-launch-progress)) /
       var(--app-scale-y)
     );
+}
+
+/* ============================================
+   APP CONTENT LAYER
+   Holds the app itself, inside the clipping frame above.
+   ============================================ */
+.app-container__viewport {
+  position: absolute;
+  inset: 0;
+}
+
+/* The frame's distortion is divided back out here, so the two transforms
+   compose to a single uniform scale on the content. Net result: the screen
+   shrinks honestly while the frame closes in and crops it to the icon's square.
+   The frame's border is what lands on the icon; the app never stretches. */
+.app-container--opening .app-container__viewport,
+.app-container--closing .app-container__viewport {
+  transform: scale(
+    calc(var(--app-uniform) / var(--app-scale-x)),
+    calc(var(--app-uniform) / var(--app-scale-y))
+  );
+
+  /* Same anchor as the frame, so the content converges on the icon rather than
+     sliding across the crop. */
+  transform-origin: var(--app-origin-x, 50%) var(--app-origin-y, 50%);
 }
 
 .app-container--opening {
@@ -96,7 +132,11 @@
   animation: appClose var(--animation-app-close) var(--ios-launch-ease) forwards;
 }
 
-/* The opening zoom has no fade: the window is opaque from the first frame. */
+/* No opacity anywhere in either direction. The window is fully opaque the whole
+   way, so the icon can never show through it - a translucent window with the
+   icon visible behind it is what makes the two read as separate objects. The
+   handoff between window and icon is a swap, not a dissolve, and it's invisible
+   because by then they're pixel-identical. */
 @keyframes appOpen {
   from {
     --app-launch-progress: 0;
@@ -109,16 +149,50 @@
 @keyframes appClose {
   from {
     --app-launch-progress: 1;
-    opacity: 1;
-  }
-  /* Stays opaque through the shrink, fades only as it lands on the icon */
-  70% {
-    opacity: 1;
   }
   to {
     --app-launch-progress: 0;
-    opacity: 0;
   }
+}
+
+/* ============================================
+   ICON STAND-IN
+   The window's content resolves into the icon's own artwork as the frame reaches
+   icon size, so what lands on the home screen already *is* the icon before the
+   real one is swapped back in. Lives inside the viewport so it inherits the
+   uniform counter-scale and never distorts.
+   ============================================ */
+.app-container__icon {
+  position: absolute;
+
+  /* Placed and sized so that once the composed uniform content scale is applied,
+     it lands on the icon's rect exactly - solved in JS, since it's the inverse of
+     the frame-plus-content transform rather than anything CSS can express. */
+  left: var(--app-stand-left);
+  top: var(--app-stand-top);
+  width: var(--app-stand-width);
+  height: var(--app-stand-height);
+
+  background-size: cover;
+  background-position: center;
+  pointer-events: none;
+  opacity: 0;
+
+  /* The stand-in reuses the app-icon__image--* variants to paint the artwork, but
+     it never declared a radius, so the thing resolving into place had square
+     corners over a rounded icon. Divide out the content scale for the same reason
+     the frame does above: the stand-in is sized in pre-scale units, so a declared
+     radius would land magnified on screen. */
+  border-radius: calc(var(--app-icon-radius, 10.5px) / var(--app-uniform, 1));
+  overflow: hidden;
+}
+
+/* Resolves in only over the last stretch of a collapse, and dissolves out over
+   the first stretch of a launch. Derived from the shared progress scalar rather
+   than its own animation, so it tracks both directions automatically. */
+.app-container--opening .app-container__icon,
+.app-container--closing .app-container__icon {
+  opacity: clamp(0, calc((0.22 - var(--app-launch-progress)) / 0.22), 1);
 }
 
 /* ============================================

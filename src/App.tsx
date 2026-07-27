@@ -19,7 +19,9 @@ import NotesApp from './pages/NotesApp'
 import AboutApp from './pages/AboutApp'
 import PhotosApp from './pages/PhotosApp'
 import PortfolioApp from './pages/PortfolioApp'
+import TalksApp from './pages/TalksApp'
 import { notes } from '@/data/notes'
+import { getTalkBySlug } from '@/data/talks'
 import { Wallpaper } from './components/Wallpaper'
 import './styles/variables.css'
 import './App.css'
@@ -30,6 +32,11 @@ type Origin = {
   y: number
   scaleX: number
   scaleY: number
+  uniform: number
+  standLeft: number
+  standTop: number
+  standWidth: number
+  standHeight: number
   radius: string
 } | null
 
@@ -64,6 +71,21 @@ function AppContent(): React.JSX.Element {
     if (location.pathname === '/photos') return setTitle('Photos')
     if (location.pathname === '/notes') return setTitle('Notes')
     if (location.pathname === '/portfolio') return setTitle('Portfolio')
+    if (location.pathname === '/talks') return setTitle('Talks')
+
+    if (location.pathname.startsWith('/talks/')) {
+      const rawSlug = location.pathname.slice('/talks/'.length)
+      const slug = (() => {
+        try {
+          return decodeURIComponent(rawSlug)
+        } catch {
+          return rawSlug
+        }
+      })()
+
+      const talk = getTalkBySlug(slug)
+      return setTitle(talk?.title ?? 'Talks')
+    }
 
     if (location.pathname.startsWith('/notes/')) {
       const rawSlug = location.pathname.slice('/notes/'.length)
@@ -94,11 +116,37 @@ function AppContent(): React.JSX.Element {
       // A zero-sized rect (hidden tab, not yet laid out) would make the scale
       // divisions non-finite; fall back to the keyframes' own defaults instead.
       if (screenRect && screenRect.width > 0 && screenRect.height > 0) {
+        // Icon geometry in the screen's own coordinate space
+        const iconX = iconRect.left - screenRect.left
+        const iconY = iconRect.top - screenRect.top
+        const scaleX = iconRect.width / screenRect.width
+        const scaleY = iconRect.height / screenRect.height
+
+        // The content scales by a single factor so it never deforms. Take the
+        // larger axis so it still covers the collapsed frame.
+        const uniform = Math.max(scaleX, scaleY)
+
+        // Scaling about the icon's CENTRE does not land the box on the icon - it
+        // holds that point at the same *fractional* position inside the shrinking
+        // box, so the box settles near the icon rather than onto it. Solving
+        // left = originX * (1 - scaleX) for left === iconX gives the origin that
+        // makes the collapsed frame coincide with the icon exactly.
+        const originX = iconX / (1 - scaleX)
+        const originY = iconY / (1 - scaleY)
+
+        // The frame and the content share that origin, so together they compose
+        // to a uniform scale of `uniform` about it. Inverting that mapping gives
+        // where the stand-in must sit to land on the icon.
         setOrigin({
-          x: iconRect.left - screenRect.left + iconRect.width / 2,
-          y: iconRect.top - screenRect.top + iconRect.height / 2,
-          scaleX: iconRect.width / screenRect.width,
-          scaleY: iconRect.height / screenRect.height,
+          x: originX,
+          y: originY,
+          scaleX,
+          scaleY,
+          uniform,
+          standLeft: originX + (iconX - originX) / uniform,
+          standTop: originY + (iconY - originY) / uniform,
+          standWidth: iconRect.width / uniform,
+          standHeight: iconRect.height / uniform,
           // Read the icon's own radius rather than assuming the token - it steps
           // up from 13px to 15px at the tablet breakpoint.
           radius: window.getComputedStyle(iconEl).borderTopLeftRadius,
@@ -155,12 +203,19 @@ function AppContent(): React.JSX.Element {
     }
   }, [animationState, navigate])
 
+  // The window and the icon are two halves of one object, so exactly one of them
+  // is ever visible: whenever the window is on screen the icon steps aside, and
+  // the moment the window hides the icon comes back - in the same commit, so
+  // there's no frame where both or neither is showing.
+  const isWindowHidden = isHome && animationState !== 'opening'
+  const vacatedIcon = isWindowHidden ? null : activeApp
+
   const getAppContainerClasses = (): string => {
     const classes = ['app-container']
     if (animationState === 'opening') classes.push('app-container--opening')
     else if (animationState === 'closing') classes.push('app-container--closing')
     if (activeApp) classes.push(`app-container--${activeApp}`)
-    if (isHome && animationState !== 'opening') classes.push('app-container--hidden')
+    if (isWindowHidden) classes.push('app-container--hidden')
     return classes.join(' ')
   }
 
@@ -171,6 +226,11 @@ function AppContent(): React.JSX.Element {
       '--app-origin-y': `${origin.y}px`,
       '--app-start-scale-x': origin.scaleX,
       '--app-start-scale-y': origin.scaleY,
+      '--app-start-uniform': origin.uniform,
+      '--app-stand-left': `${origin.standLeft}px`,
+      '--app-stand-top': `${origin.standTop}px`,
+      '--app-stand-width': `${origin.standWidth}px`,
+      '--app-stand-height': `${origin.standHeight}px`,
       '--app-icon-radius': origin.radius,
     } as CSSProperties
   }
@@ -179,19 +239,34 @@ function AppContent(): React.JSX.Element {
     <DeviceFrame time={time} isHome={isHome} onHomePress={closeApp}>
       <div ref={screenRef} className="device-screen">
         <Wallpaper dropCount={200} seed={2007} />
-        <HomeScreen isHome={isHome} onOpenApp={openApp} />
+        <HomeScreen isHome={isHome} onOpenApp={openApp} vacatedIcon={vacatedIcon} />
         <div
           ref={appContainerRef}
           className={getAppContainerClasses()}
           style={getAppContainerStyle()}
         >
-          <Routes>
-            <Route path="/notes" element={<NotesApp />} />
-            <Route path="/notes/:slug" element={<NotesApp />} />
-            <Route path="/about" element={<AboutApp />} />
-            <Route path="/photos" element={<PhotosApp />} />
-            <Route path="/portfolio" element={<PortfolioApp />} />
-          </Routes>
+          <div className="app-container__viewport">
+            <Routes>
+              <Route path="/notes" element={<NotesApp />} />
+              <Route path="/notes/:slug" element={<NotesApp />} />
+              <Route path="/about" element={<AboutApp />} />
+              <Route path="/photos" element={<PhotosApp />} />
+              <Route path="/portfolio" element={<PortfolioApp />} />
+              <Route path="/talks" element={<TalksApp />} />
+              <Route path="/talks/:slug" element={<TalksApp />} />
+            </Routes>
+            {/* Needs the measured icon geometry to size itself, so it only
+                renders when we actually have an origin to morph from. */}
+            {activeApp && origin && (
+              <div
+                className={`app-container__icon app-icon__image--${activeApp}`}
+                aria-hidden="true"
+              >
+                <div className="app-icon__gloss" />
+                <div className="app-icon__highlight" />
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </DeviceFrame>

@@ -23,6 +23,12 @@ interface HomeScreenProps {
    * @param event - Mouse event for calculating animation origin
    */
   onOpenApp: (appName: string, path: string, event: MouseEvent<HTMLElement>) => void
+
+  /**
+   * Id of the app whose icon is currently being stood in for by the app window
+   * mid-morph. That icon hides so it isn't seen behind the window.
+   */
+  vacatedIcon?: string | null
 }
 
 const apps: AppConfig[] = [
@@ -50,9 +56,15 @@ const apps: AppConfig[] = [
     path: '/portfolio',
     icon: 'portfolio',
   },
+  {
+    id: 'talks',
+    name: 'Talks',
+    path: '/talks',
+    icon: 'talks',
+  },
 ]
 
-function HomeScreen({ isHome, onOpenApp }: HomeScreenProps): React.JSX.Element {
+function HomeScreen({ isHome, onOpenApp, vacatedIcon = null }: HomeScreenProps): React.JSX.Element {
   return (
     <div className={`home-screen ${!isHome ? 'home-screen--inactive' : ''}`}>
       <div className="home-screen__grid">
@@ -63,10 +75,13 @@ function HomeScreen({ isHome, onOpenApp }: HomeScreenProps): React.JSX.Element {
             icon={app.icon}
             onClick={(event) => onOpenApp(app.name, app.path, event)}
             animationDelay={index * 50}
+            vacated={app.id === vacatedIcon}
           />
         ))}
       </div>
-      <div className="dock" aria-label="Dock" />
+      {/* role is required for the label to be exposed at all - aria-label on a
+          role-less div is ignored by assistive tech. */}
+      <div className="dock" role="group" aria-label="Dock" />
     </div>
   )
 }
