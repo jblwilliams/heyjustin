@@ -15,6 +15,12 @@ export interface TweetMetadata {
   text: string
   date: string
   url: string
+  quotedTweet?: {
+    authorName: string
+    authorHandle: string
+    authorAvatar: string
+    text: string
+  }
 }
 
 export interface SubstackMetadata {
@@ -42,6 +48,56 @@ export const embedRegistry: Record<string, EmbedMetadata> = {
     text: "I’ve never felt this much behind as a programmer. The profession is being dramatically refactored as the bits contributed by the programmer are increasingly sparse and between. I have a sense that I could be 10X more powerful if I just properly string together what has become",
     date: "Dec 26, 2025",
     url: "https://x.com/karpathy/status/2004607146781278521",
+  },
+
+  // Tweet by @levie
+  'https://x.com/levie/status/2049333853777764495': {
+    type: 'tweet',
+    authorName: "Aaron Levie",
+    authorHandle: "levie",
+    authorAvatar: "https://pbs.substack.com/profile_images/885529357904510976/tM0vLiYS_normal.jpg",
+    text: "Will keep saying this, but software jobs aren’t going away. Agents are the single biggest form of leverage for anyone technical in history. Probably has never been a better time to be technical in terms of being able to accomplish something solo, in a team, or company.\n\nWe think",
+    date: "Apr 28, 2026",
+    url: "https://x.com/levie/status/2049333853777764495",
+    quotedTweet: {
+      authorName: "Shay Boloor",
+      authorHandle: "StockSavvyShay",
+      authorAvatar: "https://pbs.substack.com/profile_images/1878129937737187328/DnEflT4L_normal.jpg",
+      text: "$AMZN AWS CEO pushed back on the idea that AI is killing software jobs by saying Amazon is hiring as many developers as ever.\n\nHe said AI agents are “exploding” across every industry & moving faster than expected changing the developer job rather than eliminating it.",
+    },
+  },
+
+  // Tweet by @quxiaoyin
+  'https://x.com/quxiaoyin/status/2044461267058880568': {
+    type: 'tweet',
+    authorName: "Xiaoyin Qu",
+    authorHandle: "quxiaoyin",
+    authorAvatar: "https://pbs.substack.com/profile_images/1683592007875436544/P0kykGvV_normal.jpg",
+    text: "I found the escape route for software engineers.\n\nStop being just a software engineer.\n\nUse your engineering skills in every other industry – you'll dominate everyone else.\n\nIt's like the late 90s English craze in China. English by itself had no value, but English + any other",
+    date: "Apr 15, 2026",
+    url: "https://x.com/quxiaoyin/status/2044461267058880568",
+  },
+
+  // Tweet by @lennysan
+  'https://x.com/lennysan/status/2079276650307723431': {
+    type: 'tweet',
+    authorName: "Lenny Rachitsky",
+    authorHandle: "lennysan",
+    authorAvatar: "https://pbs.substack.com/profile_images/1592990461517389824/iln8hi1f_normal.jpg",
+    text: "My biggest takeaways from @netflix's Chief Product and Technology Officer Elizabeth Stone:\n\n1. Elizabeth believes that “systems thinking” is becoming the most important skill in the AI era. In engineering and product, this means people who can see across business domains and",
+    date: "Jul 20, 2026",
+    url: "https://x.com/lennysan/status/2079276650307723431",
+  },
+
+  // Tweet by @simplybastow
+  'https://x.com/simplybastow/status/1168531750190047233': {
+    type: 'tweet',
+    authorName: "Janna Bastow simplybastow.bsky.social",
+    authorHandle: "simplybastow",
+    authorAvatar: "https://pbs.substack.com/profile_images/1610256604422672390/WafXoo8F_normal.jpg",
+    text: "At the end of the day, the value isn't in the 'roadmap' itself. It's in the process of roadmapping, which is inherently a discovery process.\n\n(Just as the value of a prototype isn't the prototype, but in the prototyping and all of the learning that comes from it).",
+    date: "Sep 2, 2019",
+    url: "https://x.com/simplybastow/status/1168531750190047233",
   },
 
   // Our Souls Need Proof of Work by Julie Zhuo

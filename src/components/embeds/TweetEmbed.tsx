@@ -15,6 +15,20 @@ function extractUsername(url: string): string | null {
   return match ? match[1] : null
 }
 
+function TweetText({ text }: { text: string }): React.JSX.Element {
+  const parts = text.split(/(@[A-Za-z0-9_]+)/g)
+
+  return (
+    <>
+      {parts.map((part, index) => (
+        part.startsWith('@')
+          ? <span className="embed-card__mention" key={`${part}-${index}`}>{part}</span>
+          : part
+      ))}
+    </>
+  )
+}
+
 export function TweetEmbed({ url, linkText }: TweetEmbedProps): React.JSX.Element {
   const metadata = getEmbedMetadata(url) as TweetMetadata | null
   const username = metadata?.authorHandle || extractUsername(url)
@@ -46,7 +60,29 @@ export function TweetEmbed({ url, linkText }: TweetEmbedProps): React.JSX.Elemen
           </svg>
         </div>
         <div className="embed-card__body">
-          <p className="embed-card__content">{metadata.text}</p>
+          <p className="embed-card__content">
+            <TweetText text={metadata.text} />
+          </p>
+          {metadata.quotedTweet && (
+            <div className="embed-card__quoted-tweet">
+              <div className="embed-card__quoted-header">
+                <img
+                  src={metadata.quotedTweet.authorAvatar}
+                  alt={metadata.quotedTweet.authorName}
+                  className="embed-card__quoted-avatar"
+                />
+                <span className="embed-card__quoted-author">
+                  {metadata.quotedTweet.authorName}
+                </span>
+                <span className="embed-card__quoted-handle">
+                  @{metadata.quotedTweet.authorHandle}
+                </span>
+              </div>
+              <p className="embed-card__quoted-content">
+                <TweetText text={metadata.quotedTweet.text} />
+              </p>
+            </div>
+          )}
         </div>
         <div className="embed-card__meta embed-card__meta--tweet">
           <span className="embed-card__meta-item">{metadata.date}</span>
