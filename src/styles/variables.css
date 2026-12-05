@@ -271,8 +271,8 @@
   --ios-nav-ease: cubic-bezier(0.42, 0, 0.58, 1);
 
   /* Animation durations */
-  --animation-app-open: 0.32s;
-  --animation-app-close: 0.3s;
+  --animation-app-open: 0.36s;
+  --animation-app-close: 0.34s;
   --animation-nav-push: 0.35s;
   --animation-page-slide: 0.3s;
 

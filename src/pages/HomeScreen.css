@@ -32,28 +32,28 @@
 }
 
 /* ============================================
-   iOS 6 SPRINGBOARD SCATTER TRANSITION
-   Icons swoop radially off-screen as an app expands from center,
-   and glide back into the grid when returning home.
-   Pure transform + opacity for 60fps GPU compositing.
+   HOME SCREEN RECEDE TRANSITION
+   Sibling icons and the dock subtly recede while the tapped app
+   morphs out of or collapses back into its exact resting icon slot.
+   Target icon geometry stays completely untouched (invariant).
    ============================================ */
-.home-screen--opening .app-icon {
+.home-screen--opening .app-icon:not(.app-icon--vacated) {
   will-change: transform, opacity;
   transition:
     transform var(--animation-app-open) var(--ios-launch-ease),
     opacity 0.24s ease-out;
 }
 
-.home-screen--closing .app-icon {
+.home-screen--closing .app-icon:not(.app-icon--vacated) {
   will-change: transform, opacity;
   transition:
     transform var(--animation-app-close) var(--ios-launch-ease),
-    opacity 0.24s ease-out;
+    opacity 0.26s ease-out;
 }
 
-.home-screen--scattered .app-icon {
-  transform: translate3d(var(--scatter-x, 0px), var(--scatter-y, -240px), 0) scale(1.22);
-  opacity: 0;
+.home-screen--receded .app-icon:not(.app-icon--vacated) {
+  transform: translate3d(0, 0, 0) scale(0.94);
+  opacity: 0.35;
 }
 
 /* ============================================
@@ -113,28 +113,28 @@
   will-change: transform, opacity;
   transition:
     transform var(--animation-app-close) var(--ios-launch-ease),
-    opacity 0.24s ease-out;
+    opacity 0.26s ease-out;
 }
 
-.home-screen--scattered .dock {
-  transform: translate3d(-50%, 130%, 0);
-  opacity: 0;
+.home-screen--receded .dock {
+  transform: translate3d(-50%, 24px, 0);
+  opacity: 0.25;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-screen--opening .app-icon,
-  .home-screen--closing .app-icon,
+  .home-screen--opening .app-icon:not(.app-icon--vacated),
+  .home-screen--closing .app-icon:not(.app-icon--vacated),
   .home-screen--opening .dock,
   .home-screen--closing .dock {
     transition: opacity 0.18s ease-out;
   }
 
-  .home-screen--scattered .app-icon {
+  .home-screen--receded .app-icon:not(.app-icon--vacated) {
     transform: translate3d(0, 0, 0) scale(1);
     opacity: 0;
   }
 
-  .home-screen--scattered .dock {
+  .home-screen--receded .dock {
     transform: translate3d(-50%, 0, 0);
     opacity: 0;
   }

@@ -39,6 +39,12 @@
   pointer-events: none;
 }
 
+/* While the app window is morphing out of or back into this icon, hide the
+   resting glyph so it never shows behind the window during handoff. */
+.app-icon--vacated .app-icon__image {
+  visibility: hidden;
+}
+
 /* Focus state for accessibility */
 .app-icon:focus {
   outline: none;

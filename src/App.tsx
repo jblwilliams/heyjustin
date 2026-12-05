@@ -28,29 +28,134 @@ import './App.css'
 
 type TransitionState = 'idle' | 'opening' | 'closing'
 
-const IOS6_SPRINGBOARD_EASE = 'cubic-bezier(0.25, 0.1, 0.25, 1)'
-const APP_OPEN_DURATION = 320
-const APP_CLOSE_DURATION = 300
+interface IconGeometry {
+  screenW: number
+  screenH: number
+  iconW: number
+  iconH: number
+  dx: number
+  dy: number
+  scale: number
+  cropX0: number
+  cropY0: number
+  radius: number
+}
+
+const APP_OPEN_EASE = 'cubic-bezier(0.22, 0.61, 0.36, 1)'
+const APP_CLOSE_EASE = 'cubic-bezier(0.25, 0.1, 0.25, 1)'
+const APP_OPEN_DURATION = 360
+const APP_CLOSE_DURATION = 340
 const REDUCED_MOTION_DURATION = 180
-const LAUNCH_MIN_SCALE = 0.14
+const MORPH_STEPS = 8
 
 const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+const getAppIdFromPath = (pathname: string): string | null => {
+  if (pathname === '/') return null
+  if (pathname === '/notes' || pathname.startsWith('/notes/')) return 'notes'
+  if (pathname === '/photos' || pathname.startsWith('/photos/')) return 'photos'
+  if (pathname === '/about' || pathname.startsWith('/about/')) return 'about'
+  if (pathname === '/portfolio' || pathname.startsWith('/portfolio/')) return 'portfolio'
+  if (pathname === '/talks' || pathname.startsWith('/talks/')) return 'talks'
+  return null
+}
+
+const measureIconGeometry = (
+  screenEl: HTMLElement | null,
+  appId: string | null,
+): IconGeometry | null => {
+  if (!screenEl || !appId) return null
+  const iconEl = screenEl.querySelector<HTMLElement>(`[data-app-id="${appId}"] .app-icon__image`)
+  if (!iconEl) return null
+
+  const screenRect = screenEl.getBoundingClientRect()
+  const iconRect = iconEl.getBoundingClientRect()
+  if (
+    screenRect.width <= 0 ||
+    screenRect.height <= 0 ||
+    iconRect.width <= 0 ||
+    iconRect.height <= 0
+  ) {
+    return null
+  }
+
+  const screenW = screenRect.width
+  const screenH = screenRect.height
+  const iconW = iconRect.width
+  const iconH = iconRect.height
+  const iconX = iconRect.left - screenRect.left
+  const iconY = iconRect.top - screenRect.top
+
+  // Uniform scale keeps app content completely undistorted while covering the
+  // square icon footprint; clip-path crops the longer axis symmetrically.
+  const scale = Math.max(iconW / screenW, iconH / screenH)
+  const dx = iconX + iconW / 2 - screenW / 2
+  const dy = iconY + iconH / 2 - screenH / 2
+  const cropX0 = Math.max(0, (screenW - iconW / scale) / 2)
+  const cropY0 = Math.max(0, (screenH - iconH / scale) / 2)
+  const parsedRadius = Number.parseFloat(window.getComputedStyle(iconEl).borderTopLeftRadius)
+  const radius = Number.isFinite(parsedRadius) ? parsedRadius : 10.5
+
+  return {
+    screenW,
+    screenH,
+    iconW,
+    iconH,
+    dx,
+    dy,
+    scale,
+    cropX0,
+    cropY0,
+    radius,
+  }
+}
+
+const buildIconMorphKeyframes = (
+  geom: IconGeometry,
+  direction: 'opening' | 'closing',
+): Keyframe[] => {
+  const frames: Keyframe[] = []
+
+  for (let i = 0; i <= MORPH_STEPS; i++) {
+    const t = i / MORPH_STEPS
+    const k = direction === 'opening' ? t : 1 - t
+    const scale = geom.scale + (1 - geom.scale) * k
+    const tx = geom.dx * (1 - k)
+    const ty = geom.dy * (1 - k)
+    const visW = geom.iconW + (geom.screenW - geom.iconW) * k
+    const visH = geom.iconH + (geom.screenH - geom.iconH) * k
+    const cropX = Math.max(0, (geom.screenW - visW / scale) / 2)
+    const cropY = Math.max(0, (geom.screenH - visH / scale) / 2)
+    const localR = (geom.radius * (1 - k)) / scale
+
+    frames.push({
+      transform: `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`,
+      clipPath: `inset(${cropY}px ${cropX}px ${cropY}px ${cropX}px round ${localR}px)`,
+      offset: t,
+    })
+  }
+
+  return frames
+}
+
 function AppContent(): React.JSX.Element {
   const navigate = useNavigate()
   const location = useLocation()
+  const screenRef = useRef<HTMLDivElement | null>(null)
   const appContainerRef = useRef<HTMLDivElement | null>(null)
+  const standInRef = useRef<HTMLDivElement | null>(null)
   const baseTitleRef = useRef<string>(document.title)
-  const activeAnimationRef = useRef<Animation | null>(null)
+  const activeAnimationsRef = useRef<Animation[]>([])
+  const activeAnimAppRef = useRef<string | null>(null)
   const latestLocationRef = useRef<Location>(location)
 
   const [time, setTime] = useState<Date>(new Date())
   const [displayedLocation, setDisplayedLocation] = useState<Location>(location)
   const [transitionState, setTransitionState] = useState<TransitionState>('idle')
-  const [homeScattered, setHomeScattered] = useState<boolean>(location.pathname !== '/')
+  const [homeReceded, setHomeReceded] = useState<boolean>(location.pathname !== '/')
 
   latestLocationRef.current = location
 
@@ -61,6 +166,7 @@ function AppContent(): React.JSX.Element {
 
   const isHome = location.pathname === '/'
   const isDisplayedHome = displayedLocation.pathname === '/'
+  const displayedAppId = getAppIdFromPath(displayedLocation.pathname)
 
   useEffect(() => {
     const baseTitle = baseTitleRef.current || 'Justin Williams'
@@ -109,7 +215,7 @@ function AppContent(): React.JSX.Element {
 
   // Drive OS launch/minimize transitions directly from router location changes so
   // Home button presses, icon taps, deep links, and browser Back/Forward all
-  // share one consistent, interruptible iOS 6 SpringBoard transition.
+  // share one consistent, interruptible icon-to-window morph.
   useLayoutEffect(() => {
     if (location.key === displayedLocation.key && location.pathname === displayedLocation.pathname) {
       return
@@ -119,7 +225,7 @@ function AppContent(): React.JSX.Element {
     const goingHome = location.pathname === '/'
 
     if (goingHome && !wasHome) {
-      // Keep the current app mounted in displayedLocation while it shrinks away.
+      // Keep the current app mounted in displayedLocation while it shrinks into its icon.
       setTransitionState('closing')
       return
     }
@@ -134,68 +240,119 @@ function AppContent(): React.JSX.Element {
     setDisplayedLocation(location)
   }, [location, displayedLocation, transitionState])
 
-  // Execute pure GPU-composited transform + opacity WAAPI animations for the app
-  // window, synchronized with HomeScreen's radial icon scatter.
+  // Execute WAAPI transform + clip-path icon morph + stand-in crossfade.
+  // Live-measures the icon by appId right before animating so deep links and
+  // post-resize closes always land squarely on the current icon tile.
   useLayoutEffect(() => {
     const node = appContainerRef.current
     if (!node || transitionState === 'idle') return
 
     const reduced = prefersReducedMotion()
+    const appId = getAppIdFromPath(displayedLocation.pathname)
+    const standIn = standInRef.current
     let cancelled = false
     let rafId = 0
 
-    // Snapshot any in-flight transform/opacity so mid-transition interrupts
-    // reverse smoothly from the current visual frame rather than snapping.
-    let interruptedTransform: string | null = null
-    let interruptedOpacity: number | null = null
-    if (activeAnimationRef.current) {
-      const computed = window.getComputedStyle(node)
-      interruptedTransform = computed.transform === 'none' ? 'translate3d(0, 0, 0) scale(1)' : computed.transform
-      interruptedOpacity = Number.parseFloat(computed.opacity)
-      activeAnimationRef.current.cancel()
-      activeAnimationRef.current = null
+    // Capture progress if reversing an in-flight transition for the same app.
+    let reverseProgress: number | null = null
+    if (activeAnimationsRef.current.length > 0) {
+      if (activeAnimAppRef.current === appId) {
+        const timing = activeAnimationsRef.current[0].effect?.getComputedTiming()
+        if (typeof timing?.progress === 'number' && timing.progress > 0 && timing.progress < 1) {
+          reverseProgress = timing.progress
+        }
+      }
+      activeAnimationsRef.current.forEach(a => a.cancel())
+      activeAnimationsRef.current = []
+    }
+    activeAnimAppRef.current = appId
+
+    const geom = !reduced ? measureIconGeometry(screenRef.current, appId) : null
+
+    const positionStandIn = (): void => {
+      if (!standIn) return
+      if (!geom) {
+        standIn.style.opacity = '0'
+        return
+      }
+      standIn.style.left = `${geom.cropX0}px`
+      standIn.style.top = `${geom.cropY0}px`
+      standIn.style.width = `${geom.iconW / geom.scale}px`
+      standIn.style.height = `${geom.iconH / geom.scale}px`
+      standIn.style.setProperty('--stand-scale', String(geom.scale))
+    }
+
+    const clearInlineStyles = (): void => {
+      node.style.transform = ''
+      node.style.clipPath = ''
+      node.style.opacity = ''
+      if (standIn) {
+        standIn.style.opacity = ''
+      }
     }
 
     if (transitionState === 'opening') {
-      const startTransform =
-        interruptedTransform ??
-        (reduced ? 'translate3d(0, 0, 0) scale(1)' : `translate3d(0, 0, 0) scale(${LAUNCH_MIN_SCALE})`)
-      const startOpacity = interruptedOpacity !== null && Number.isFinite(interruptedOpacity) ? interruptedOpacity : 0
+      positionStandIn()
 
-      // Hold the newly mounted app at its initial frame while React's commit
-      // and initial layout settle, so frame 0 of the animation never drops.
-      node.style.transform = startTransform
-      node.style.opacity = String(startOpacity)
+      if (geom) {
+        const startFrame = buildIconMorphKeyframes(geom, 'opening')[0]
+        node.style.transform = String(startFrame.transform ?? '')
+        node.style.clipPath = String(startFrame.clipPath ?? '')
+        if (standIn) standIn.style.opacity = '1'
+      } else {
+        node.style.opacity = '0'
+      }
 
       const startAnimation = (): void => {
         if (cancelled) return
+        setHomeReceded(true)
 
-        // Scatter the SpringBoard icons in the exact same animation frame.
-        setHomeScattered(true)
+        const duration = reduced ? REDUCED_MOTION_DURATION : APP_OPEN_DURATION
+        const easing = reduced ? 'ease-out' : APP_OPEN_EASE
+        const animations: Animation[] = []
 
-        const keyframes: Keyframe[] = reduced
-          ? [
-              { opacity: startOpacity },
-              { opacity: 1 },
-            ]
-          : [
-              { transform: startTransform, opacity: startOpacity, offset: 0 },
-              { opacity: 1, offset: 0.24 },
-              { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1, offset: 1 },
-            ]
+        if (geom) {
+          const morphAnim = node.animate(buildIconMorphKeyframes(geom, 'opening'), {
+            duration,
+            easing,
+            fill: 'forwards',
+          })
+          animations.push(morphAnim)
 
-        const anim = node.animate(keyframes, {
-          duration: reduced ? REDUCED_MOTION_DURATION : APP_OPEN_DURATION,
-          easing: IOS6_SPRINGBOARD_EASE,
-          fill: 'forwards',
-        })
-        activeAnimationRef.current = anim
+          if (standIn) {
+            const standAnim = standIn.animate(
+              [
+                { opacity: 1, offset: 0 },
+                { opacity: 0, offset: 0.28 },
+                { opacity: 0, offset: 1 },
+              ],
+              { duration, easing: 'linear', fill: 'forwards' },
+            )
+            animations.push(standAnim)
+          }
+        } else {
+          animations.push(
+            node.animate([{ opacity: 0 }, { opacity: 1 }], {
+              duration,
+              easing,
+              fill: 'forwards',
+            }),
+          )
+        }
 
-        anim.finished
+        if (reverseProgress !== null) {
+          const seekMs = duration * (1 - reverseProgress)
+          animations.forEach((a) => {
+            a.currentTime = seekMs
+          })
+        }
+
+        activeAnimationsRef.current = animations
+
+        Promise.all(animations.map(a => a.finished))
           .then(() => {
             if (cancelled) return
-            node.style.transform = ''
-            node.style.opacity = ''
+            clearInlineStyles()
             setTransitionState('idle')
           })
           .catch(() => {
@@ -208,41 +365,59 @@ function AppContent(): React.JSX.Element {
       return () => {
         cancelled = true
         window.cancelAnimationFrame(rafId)
-        if (activeAnimationRef.current) {
-          activeAnimationRef.current.cancel()
-          activeAnimationRef.current = null
-        }
-        node.style.transform = ''
-        node.style.opacity = ''
+        activeAnimationsRef.current.forEach(a => a.cancel())
+        activeAnimationsRef.current = []
+        clearInlineStyles()
       }
     }
 
     // transitionState === 'closing'
-    const startTransform = interruptedTransform ?? 'translate3d(0, 0, 0) scale(1)'
-    const startOpacity = interruptedOpacity !== null && Number.isFinite(interruptedOpacity) ? interruptedOpacity : 1
+    positionStandIn()
+    setHomeReceded(false)
 
-    // Swoop SpringBoard icons back in simultaneously with the app collapsing.
-    setHomeScattered(false)
+    const duration = reduced ? REDUCED_MOTION_DURATION : APP_CLOSE_DURATION
+    const easing = reduced ? 'ease-out' : APP_CLOSE_EASE
+    const animations: Animation[] = []
 
-    const keyframes: Keyframe[] = reduced
-      ? [
-          { opacity: startOpacity },
-          { opacity: 0 },
-        ]
-      : [
-          { transform: startTransform, opacity: startOpacity, offset: 0 },
-          { opacity: startOpacity, offset: 0.7 },
-          { transform: `translate3d(0, 0, 0) scale(${LAUNCH_MIN_SCALE})`, opacity: 0, offset: 1 },
-        ]
+    if (geom) {
+      const morphAnim = node.animate(buildIconMorphKeyframes(geom, 'closing'), {
+        duration,
+        easing,
+        fill: 'forwards',
+      })
+      animations.push(morphAnim)
 
-    const anim = node.animate(keyframes, {
-      duration: reduced ? REDUCED_MOTION_DURATION : APP_CLOSE_DURATION,
-      easing: IOS6_SPRINGBOARD_EASE,
-      fill: 'forwards',
-    })
-    activeAnimationRef.current = anim
+      if (standIn) {
+        const standAnim = standIn.animate(
+          [
+            { opacity: 0, offset: 0 },
+            { opacity: 0, offset: 0.72 },
+            { opacity: 1, offset: 1 },
+          ],
+          { duration, easing: 'linear', fill: 'forwards' },
+        )
+        animations.push(standAnim)
+      }
+    } else {
+      animations.push(
+        node.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration,
+          easing,
+          fill: 'forwards',
+        }),
+      )
+    }
 
-    anim.finished
+    if (reverseProgress !== null) {
+      const seekMs = duration * (1 - reverseProgress)
+      animations.forEach((a) => {
+        a.currentTime = seekMs
+      })
+    }
+
+    activeAnimationsRef.current = animations
+
+    Promise.all(animations.map(a => a.finished))
       .then(() => {
         if (cancelled) return
         setDisplayedLocation(latestLocationRef.current)
@@ -254,16 +429,13 @@ function AppContent(): React.JSX.Element {
 
     return () => {
       cancelled = true
-      // Cleanup runs after React applies app-container--hidden on close finish,
+      // Runs after React applies app-container--hidden and restores the real icon,
       // preventing any 1-frame flash when releasing the forwards fill.
-      if (activeAnimationRef.current) {
-        activeAnimationRef.current.cancel()
-        activeAnimationRef.current = null
-      }
-      node.style.transform = ''
-      node.style.opacity = ''
+      activeAnimationsRef.current.forEach(a => a.cancel())
+      activeAnimationsRef.current = []
+      clearInlineStyles()
     }
-  }, [transitionState])
+  }, [displayedLocation.pathname, transitionState])
 
   const openApp = useCallback(
     (_appName: string, path: string): void => {
@@ -279,6 +451,7 @@ function AppContent(): React.JSX.Element {
 
   const isWindowHidden = isDisplayedHome && transitionState === 'idle'
   const isWallpaperPaused = !isHome && transitionState === 'idle'
+  const vacatedIcon = isWindowHidden ? null : displayedAppId
 
   const getAppContainerClasses = (): string => {
     const classes = ['app-container']
@@ -290,12 +463,13 @@ function AppContent(): React.JSX.Element {
 
   return (
     <DeviceFrame time={time} isHome={isHome} onHomePress={closeApp}>
-      <div className="device-screen">
+      <div ref={screenRef} className="device-screen">
         <Wallpaper dropCount={200} seed={2007} paused={isWallpaperPaused} />
         <HomeScreen
           isHome={isHome}
-          scattered={homeScattered}
+          receded={homeReceded}
           transitionState={transitionState}
+          vacatedIcon={vacatedIcon}
           onOpenApp={openApp}
         />
         <div ref={appContainerRef} className={getAppContainerClasses()}>
@@ -310,6 +484,15 @@ function AppContent(): React.JSX.Element {
               <Route path="/talks" element={<TalksApp />} />
               <Route path="/talks/:slug" element={<TalksApp />} />
             </Routes>
+            {displayedAppId && (
+              <div
+                ref={standInRef}
+                className={`app-container__icon app-icon__image--${displayedAppId}`}
+                aria-hidden="true"
+              >
+                <div className="app-icon__gloss" />
+              </div>
+            )}
           </div>
         </div>
       </div>

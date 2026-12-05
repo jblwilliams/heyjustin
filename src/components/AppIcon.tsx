@@ -3,6 +3,11 @@ import './AppIcon.css'
 
 interface AppIconProps {
   /**
+   * Stable app identifier for live icon geometry lookup (e.g. "photos")
+   */
+  appId: string
+
+  /**
    * Display name shown below the icon
    */
   name: string
@@ -18,7 +23,12 @@ interface AppIconProps {
   onClick: (event: MouseEvent<HTMLButtonElement>) => void
 
   /**
-   * Optional inline CSS variables (e.g., SpringBoard scatter offsets)
+   * Hides the icon glyph while the app window is standing in for it mid-morph
+   */
+  vacated?: boolean
+
+  /**
+   * Optional inline CSS variables
    */
   style?: CSSProperties
 }
@@ -30,9 +40,11 @@ interface AppIconProps {
  * rounded corners, drop shadows, and authentic press dimming.
  */
 function AppIcon({
+  appId,
   name,
   icon,
   onClick,
+  vacated = false,
   style,
 }: AppIconProps): React.JSX.Element {
   const [isPressed, setIsPressed] = useState<boolean>(false)
@@ -43,7 +55,8 @@ function AppIcon({
   return (
     <button
       type="button"
-      className={`app-icon ${isPressed ? 'app-icon--pressed' : ''}`}
+      data-app-id={appId}
+      className={`app-icon ${isPressed ? 'app-icon--pressed' : ''} ${vacated ? 'app-icon--vacated' : ''}`}
       onPointerDown={handlePressStart}
       onPointerUp={handlePressEnd}
       onPointerLeave={handlePressEnd}

@@ -16,8 +16,8 @@
 
 /* ============================================
    APP CONTAINER (OVERLAY)
-   Renders on top of HomeScreen with pure GPU-composited
-   iOS 6 center-zoom transitions (transform + opacity only).
+   Renders on top of HomeScreen with GPU-composited
+   transform + clip-path icon-to-window morphing.
    ============================================ */
 .app-container {
   position: absolute;
@@ -31,7 +31,7 @@
 
 .app-container--opening,
 .app-container--closing {
-  will-change: transform, opacity;
+  will-change: transform, clip-path, opacity;
   pointer-events: none;
 }
 
@@ -52,6 +52,32 @@
 .app-container__viewport {
   position: absolute;
   inset: 0;
+}
+
+/* ============================================
+   ICON STAND-IN
+   Covers the clipped square inside .app-container so the window resolves
+   seamlessly into the exact icon artwork (including bevel highlight and gloss)
+   right as it lands on the vacated icon slot.
+   ============================================ */
+.app-container__icon {
+  position: absolute;
+  z-index: 500;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  opacity: 0;
+  overflow: hidden;
+  will-change: opacity;
+  box-shadow:
+    inset 0 calc(1px / var(--stand-scale, 1)) 0 rgba(255, 255, 255, 0.48),
+    inset 0 calc(-1px / var(--stand-scale, 1)) 0 rgba(0, 0, 0, 0.18);
+}
+
+/* Portfolio PNG already bakes its own bevel rim and gloss */
+.app-container__icon.app-icon__image--portfolio {
+  box-shadow: none;
 }
 
 /* ============================================
