@@ -1,4 +1,3 @@
-import type { MouseEvent } from 'react'
 import AppIcon from '../components/AppIcon'
 import './HomeScreen.css'
 
@@ -35,7 +34,7 @@ interface HomeScreenProps {
   /**
    * Handler to open an app
    */
-  onOpenApp: (appName: string, path: string, event: MouseEvent<HTMLElement>) => void
+  onOpenApp: (path: string) => void
 }
 
 const apps: AppConfig[] = [
@@ -97,7 +96,7 @@ function HomeScreen({
             name={app.name}
             icon={app.icon}
             vacated={app.id === vacatedIcon}
-            onClick={(event) => onOpenApp(app.name, app.path, event)}
+            onClick={() => onOpenApp(app.path)}
           />
         ))}
       </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { albums, type Album, type Photo } from '@/data/albums'
 import {
   FanOutTransition,
@@ -10,6 +10,11 @@ import { PhotoViewer } from '@/components/PhotoViewer'
 import './PhotosApp.css'
 
 type GridSizeKey = 'thumb' | 'medium'
+
+interface Point {
+  x: number
+  y: number
+}
 
 interface LayoutItem {
   photo: Photo
@@ -65,12 +70,7 @@ function PhotosApp(): React.JSX.Element {
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const gridRef = useRef<HTMLDivElement | null>(null)
   const gridViewRef = useRef<HTMLDivElement | null>(null)
-  const lastStackOriginRef = useRef<{
-    x: number
-    y: number
-    width: number
-    height: number
-  } | null>(null)
+  const lastStackOriginRef = useRef<Point | null>(null)
 
   const [currentView, setCurrentView] = useState<'albums' | 'grid'>('albums')
   const [selectedAlbum, setSelectedAlbum] = useState<Album | null>(null)
@@ -85,18 +85,9 @@ function PhotosApp(): React.JSX.Element {
 
   const [isAnimating, setIsAnimating] = useState(false)
   const [animationDirection, setAnimationDirection] = useState<'open' | 'close'>('open')
-  const [closeRevealActive, setCloseRevealActive] = useState(false)
-  const [animationOrigin, setAnimationOrigin] = useState<{
-    x: number
-    y: number
-    width: number
-    height: number
-  } | null>(null)
+  const [animationOrigin, setAnimationOrigin] = useState<Point | null>(null)
   const [animationLayout, setAnimationLayout] = useState<FanOutLayoutItem[]>([])
-  const [pendingOpen, setPendingOpen] = useState<{
-    album: Album
-    origin: { x: number; y: number; width: number; height: number }
-  } | null>(null)
+  const [pendingOpen, setPendingOpen] = useState<{ album: Album; origin: Point } | null>(null)
 
   // Observe the always-mounted scroll container so gridWidth is already exact
   // before the user taps an album (eliminates scrollbar-induced layout shifts).
@@ -118,25 +109,22 @@ function PhotosApp(): React.JSX.Element {
     return () => observer.disconnect()
   }, [])
 
-  const toBodySpace = useCallback((rect: DOMRect) => {
+  const toBodyCenter = useCallback((rect: DOMRect): Point | null => {
     const bodyRect = bodyRef.current?.getBoundingClientRect()
     if (!bodyRect) return null
     return {
       x: rect.left + rect.width / 2 - bodyRect.left,
       y: rect.top + rect.height / 2 - bodyRect.top,
-      width: rect.width,
-      height: rect.height,
     }
   }, [])
 
   const findAlbumOrigin = useCallback(
-    (albumId: string) => {
+    (albumId: string): Point | null => {
       const stack = bodyRef.current?.querySelector(`[data-album-id="${albumId}"] .album-stack`)
       const rect = stack?.getBoundingClientRect()
-      if (!rect) return null
-      return toBodySpace(rect)
+      return rect ? toBodyCenter(rect) : null
     },
-    [toBodySpace],
+    [toBodyCenter],
   )
 
   // Measure the actual rendered `.photos-justified__item` DOM rects relative to
@@ -187,20 +175,6 @@ function PhotosApp(): React.JSX.Element {
     setPendingOpen(null)
   }, [isAnimating, measureRenderedGridItems, pendingOpen])
 
-  // Trigger smooth album shelf fade-in on the frame after close starts so
-  // sibling albums glide back in during the second half of stack collapse.
-  useEffect(() => {
-    if (!isAnimating || animationDirection !== 'close') {
-      setCloseRevealActive(false)
-      return
-    }
-
-    const rafId = window.requestAnimationFrame(() => {
-      setCloseRevealActive(true)
-    })
-    return () => window.cancelAnimationFrame(rafId)
-  }, [animationDirection, isAnimating])
-
   const openAlbum = (album: Album, event: React.MouseEvent<HTMLButtonElement>): void => {
     if (isAnimating || pendingOpen) return
 
@@ -208,19 +182,10 @@ function PhotosApp(): React.JSX.Element {
       gridViewRef.current.scrollTop = 0
     }
 
-    const button = event.currentTarget
-    const stackElement = button.querySelector('.album-stack')
-    const rect = stackElement?.getBoundingClientRect()
-
+    const rect = event.currentTarget.querySelector('.album-stack')?.getBoundingClientRect()
+    const origin = rect ? toBodyCenter(rect) : null
     setHeaderAlbumTitle(album.title)
 
-    if (!rect) {
-      setSelectedAlbum(album)
-      setCurrentView('grid')
-      return
-    }
-
-    const origin = toBodySpace(rect)
     if (!origin) {
       setSelectedAlbum(album)
       setCurrentView('grid')
@@ -244,7 +209,6 @@ function PhotosApp(): React.JSX.Element {
       return
     }
 
-    setCloseRevealActive(false)
     setAnimationLayout(positions)
     setAnimationOrigin(origin)
     setAnimationDirection('close')
@@ -256,7 +220,6 @@ function PhotosApp(): React.JSX.Element {
     setIsAnimating(false)
     setAnimationOrigin(null)
     setAnimationLayout([])
-    setCloseRevealActive(false)
 
     if (animationDirection === 'close') {
       setSelectedAlbum(null)
@@ -324,6 +287,7 @@ function PhotosApp(): React.JSX.Element {
             className={`photos-header__title photos-header__title--albums ${
               inGridHeader ? 'photos-header__title--pushed' : 'photos-header__title--active'
             }`}
+            aria-hidden={inGridHeader}
           >
             Albums
           </h1>
@@ -347,7 +311,7 @@ function PhotosApp(): React.JSX.Element {
           <div className="albums-list">
             {albums.map((album) => {
               const isTarget = album.id === activeAlbumId
-              const hideStack = isTarget && (isAnimating || pendingOpen !== null)
+              const hideStack = isTarget && isBusy
               const stackPhotos = album.photos.slice(-3)
 
               const itemClasses = [
@@ -355,10 +319,8 @@ function PhotosApp(): React.JSX.Element {
                 hideStack ? 'album-item--stack-hidden' : '',
                 isOpening && !isTarget ? 'album-item--fading-out' : '',
                 isOpening && isTarget ? 'album-item--label-out' : '',
-                isClosing && !closeRevealActive && !isTarget ? 'album-item--close-enter' : '',
-                isClosing && closeRevealActive && !isTarget ? 'album-item--close-enter-active' : '',
-                isClosing && !closeRevealActive && isTarget ? 'album-item--label-enter' : '',
-                isClosing && closeRevealActive && isTarget ? 'album-item--label-enter-active' : '',
+                isClosing && !isTarget ? 'album-item--revealing' : '',
+                isClosing && isTarget ? 'album-item--label-revealing' : '',
               ]
                 .filter(Boolean)
                 .join(' ')

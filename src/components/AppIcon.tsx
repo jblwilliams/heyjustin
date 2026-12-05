@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type MouseEvent } from 'react'
+import { useState, type MouseEvent } from 'react'
 import './AppIcon.css'
 
 interface AppIconProps {
@@ -26,11 +26,6 @@ interface AppIconProps {
    * Hides the icon glyph while the app window is standing in for it mid-morph
    */
   vacated?: boolean
-
-  /**
-   * Optional inline CSS variables
-   */
-  style?: CSSProperties
 }
 
 /**
@@ -45,7 +40,6 @@ function AppIcon({
   icon,
   onClick,
   vacated = false,
-  style,
 }: AppIconProps): React.JSX.Element {
   const [isPressed, setIsPressed] = useState<boolean>(false)
 
@@ -62,7 +56,6 @@ function AppIcon({
       onPointerLeave={handlePressEnd}
       onPointerCancel={handlePressEnd}
       onClick={onClick}
-      style={style}
       aria-label={`Open ${name}`}
     >
       {/* The former app-icon__highlight sibling is gone - the top edge light is

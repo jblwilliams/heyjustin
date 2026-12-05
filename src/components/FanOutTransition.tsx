@@ -1,14 +1,13 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Photo } from '@/data/albums'
+import { IOS6_EASE, prefersReducedMotion } from '@/utils/motion'
 import './FanOutTransition.css'
 
-const IOS6_PHOTO_EASE = 'cubic-bezier(0.25, 0.1, 0.25, 1)'
 const FLY_DURATION = 380
 const REDUCED_DURATION = 180
 const STAGGER_MS = 12
 const MAX_STAGGER_MS = 60
-
-export const STACK_MAX_PHOTO = 132
+const STACK_MAX_PHOTO = 132
 
 export const getStackPhotoSize = (photo: Photo): { width: number; height: number } => {
   const { width, height } = photo.dimensions.thumb
@@ -35,16 +34,11 @@ export interface FanOutLayoutItem {
 }
 
 interface FanOutTransitionProps {
-  origin: { x: number; y: number; width: number; height: number }
+  origin: { x: number; y: number }
   gridLayout: FanOutLayoutItem[]
   direction?: 'open' | 'close'
   onComplete: () => void
 }
-
-const prefersReducedMotion = (): boolean =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function FanOutTransition({
   origin,
@@ -134,7 +128,7 @@ export function FanOutTransition({
       const anim = node.animate(keyframes, {
         duration: reduced ? REDUCED_DURATION : FLY_DURATION,
         delay,
-        easing: IOS6_PHOTO_EASE,
+        easing: IOS6_EASE,
         fill: 'both',
       })
       animations.push(anim)

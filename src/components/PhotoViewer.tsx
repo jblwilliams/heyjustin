@@ -7,17 +7,12 @@ import {
   type PointerEvent,
 } from 'react'
 import type { Album, Photo } from '@/data/albums'
+import { IOS6_EASE, prefersReducedMotion } from '@/utils/motion'
 import './PhotoViewer.css'
 
-const IOS6_EASE = 'cubic-bezier(0.25, 0.1, 0.25, 1)'
 const OPEN_DURATION = 320
 const CLOSE_DURATION = 300
 const REDUCED_DURATION = 180
-
-const prefersReducedMotion = (): boolean =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 interface Rect {
   left: number
@@ -50,6 +45,44 @@ const computeFitRect = (photo: Photo, containerW: number, containerH: number): R
   }
 }
 
+const buildHeroFrameKeyframes = (
+  direction: 'open' | 'close',
+  fitRect: Rect,
+  thumbRect: DOMRect | null,
+  containerRect: DOMRect,
+  reduced: boolean,
+): Keyframe[] => {
+  if (!reduced && thumbRect && fitRect.width > 0) {
+    const thumbCx = thumbRect.left - containerRect.left + thumbRect.width / 2
+    const thumbCy = thumbRect.top - containerRect.top + thumbRect.height / 2
+    const destCx = fitRect.left + fitRect.width / 2
+    const destCy = fitRect.top + fitRect.height / 2
+    const dx = thumbCx - destCx
+    const dy = thumbCy - destCy
+    const scale = thumbRect.width / fitRect.width
+
+    const thumbFrame: Keyframe = {
+      transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`,
+      boxShadow: '0 0 0 3px #fff',
+    }
+    const fullFrame: Keyframe = {
+      transform: 'translate3d(0, 0, 0) scale(1)',
+      boxShadow: '0 0 0 0px rgba(255, 255, 255, 0)',
+    }
+    return direction === 'open' ? [thumbFrame, fullFrame] : [fullFrame, thumbFrame]
+  }
+
+  const hiddenFrame: Keyframe = {
+    opacity: 0,
+    transform: reduced ? 'translate3d(0, 0, 0)' : 'translate3d(0, 0, 0) scale(0.92)',
+  }
+  const visibleFrame: Keyframe = {
+    opacity: 1,
+    transform: 'translate3d(0, 0, 0) scale(1)',
+  }
+  return direction === 'open' ? [hiddenFrame, visibleFrame] : [visibleFrame, hiddenFrame]
+}
+
 export function PhotoViewer({
   album,
   initialPhoto,
@@ -80,10 +113,21 @@ export function PhotoViewer({
   const slideDirRef = useRef<-1 | 0 | 1>(0)
   const didSwipeRef = useRef<boolean>(false)
   const isClosingRef = useRef<boolean>(false)
+  const unmountedRef = useRef<boolean>(false)
+  const closeAnimationsRef = useRef<Animation[]>([])
 
   const currentPhoto = album.photos[currentIndex] ?? initialPhoto
   const hasPrev = currentIndex > 0
   const hasNext = currentIndex < album.photos.length - 1
+
+  useEffect(() => {
+    unmountedRef.current = false
+    return () => {
+      unmountedRef.current = true
+      closeAnimationsRef.current.forEach(a => a.cancel())
+      closeAnimationsRef.current = []
+    }
+  }, [])
 
   useEffect(() => {
     onActivePhotoChange(currentPhoto.id)
@@ -118,55 +162,20 @@ export function PhotoViewer({
     const reduced = prefersReducedMotion()
     const fitRect = computeFitRect(initialPhoto, containerRect.width, containerRect.height)
     const thumbRect = getThumbnailRect(initialPhoto.id, false)
-
-    const animations: Animation[] = []
+    const duration = reduced ? REDUCED_DURATION : OPEN_DURATION
     let cancelled = false
 
-    const duration = reduced ? REDUCED_DURATION : OPEN_DURATION
-
-    if (!reduced && thumbRect && fitRect.width > 0) {
-      const thumbCx = thumbRect.left - containerRect.left + thumbRect.width / 2
-      const thumbCy = thumbRect.top - containerRect.top + thumbRect.height / 2
-      const destCx = fitRect.left + fitRect.width / 2
-      const destCy = fitRect.top + fitRect.height / 2
-      const dx = thumbCx - destCx
-      const dy = thumbCy - destCy
-      const scale = thumbRect.width / fitRect.width
-
-      animations.push(
-        frame.animate(
-          [
-            {
-              transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`,
-              boxShadow: '0 0 0 3px #fff',
-            },
-            {
-              transform: 'translate3d(0, 0, 0) scale(1)',
-              boxShadow: '0 0 0 0px rgba(255, 255, 255, 0)',
-            },
-          ],
-          { duration, easing: IOS6_EASE, fill: 'both' },
-        ),
-      )
-    } else {
-      animations.push(
-        frame.animate(
-          [
-            { opacity: 0, transform: reduced ? 'translate3d(0, 0, 0)' : 'translate3d(0, 0, 0) scale(0.92)' },
-            { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-          ],
-          { duration, easing: IOS6_EASE, fill: 'both' },
-        ),
-      )
-    }
-
-    animations.push(
+    const animations: Animation[] = [
+      frame.animate(
+        buildHeroFrameKeyframes('open', fitRect, thumbRect, containerRect, reduced),
+        { duration, easing: IOS6_EASE, fill: 'both' },
+      ),
       backdrop.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: reduced ? REDUCED_DURATION : 280,
         easing: 'ease-out',
         fill: 'both',
       }),
-    )
+    ]
 
     const chromeNodes = [topBarRef.current, bottomBarRef.current].filter(Boolean) as HTMLElement[]
     chromeNodes.forEach((bar) => {
@@ -236,55 +245,21 @@ export function PhotoViewer({
     const fitRect = computeFitRect(currentPhoto, containerRect.width, containerRect.height)
     const thumbRect = getThumbnailRect(currentPhoto.id, true)
     const duration = reduced ? REDUCED_DURATION : CLOSE_DURATION
-    const animations: Animation[] = []
 
-    // Cancel any residual WAAPI animations on the elements first.
     frame.getAnimations().forEach(a => a.cancel())
     backdrop.getAnimations().forEach(a => a.cancel())
 
-    if (!reduced && thumbRect && fitRect.width > 0) {
-      const thumbCx = thumbRect.left - containerRect.left + thumbRect.width / 2
-      const thumbCy = thumbRect.top - containerRect.top + thumbRect.height / 2
-      const destCx = fitRect.left + fitRect.width / 2
-      const destCy = fitRect.top + fitRect.height / 2
-      const dx = thumbCx - destCx
-      const dy = thumbCy - destCy
-      const scale = thumbRect.width / fitRect.width
-
-      animations.push(
-        frame.animate(
-          [
-            {
-              transform: 'translate3d(0, 0, 0) scale(1)',
-              boxShadow: '0 0 0 0px rgba(255, 255, 255, 0)',
-            },
-            {
-              transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`,
-              boxShadow: '0 0 0 3px #fff',
-            },
-          ],
-          { duration, easing: IOS6_EASE, fill: 'forwards' },
-        ),
-      )
-    } else {
-      animations.push(
-        frame.animate(
-          [
-            { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-            { opacity: 0, transform: reduced ? 'translate3d(0, 0, 0)' : 'translate3d(0, 0, 0) scale(0.88)' },
-          ],
-          { duration, easing: IOS6_EASE, fill: 'forwards' },
-        ),
-      )
-    }
-
-    animations.push(
+    const animations: Animation[] = [
+      frame.animate(
+        buildHeroFrameKeyframes('close', fitRect, thumbRect, containerRect, reduced),
+        { duration, easing: IOS6_EASE, fill: 'forwards' },
+      ),
       backdrop.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: reduced ? REDUCED_DURATION : 260,
         easing: 'ease-out',
         fill: 'forwards',
       }),
-    )
+    ]
 
     const chromeNodes = [topBarRef.current, bottomBarRef.current].filter(Boolean) as HTMLElement[]
     chromeNodes.forEach((bar) => {
@@ -299,15 +274,15 @@ export function PhotoViewer({
       )
     })
 
-    Promise.all(animations.map(a => a.finished))
-      .then(() => {
-        onActivePhotoChange(null)
-        onClosed()
-      })
-      .catch(() => {
-        onActivePhotoChange(null)
-        onClosed()
-      })
+    closeAnimationsRef.current = animations
+
+    const finish = (): void => {
+      if (unmountedRef.current) return
+      onActivePhotoChange(null)
+      onClosed()
+    }
+
+    Promise.all(animations.map(a => a.finished)).then(finish, finish)
   }, [currentPhoto, getContainerRect, getThumbnailRect, onActivePhotoChange, onClosed])
 
   const goPrev = useCallback(() => {

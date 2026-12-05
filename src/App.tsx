@@ -22,6 +22,7 @@ import PortfolioApp from './pages/PortfolioApp'
 import TalksApp from './pages/TalksApp'
 import { notes } from '@/data/notes'
 import { getTalkBySlug } from '@/data/talks'
+import { IOS6_EASE, prefersReducedMotion } from '@/utils/motion'
 import { Wallpaper } from './components/Wallpaper'
 import './styles/variables.css'
 import './App.css'
@@ -42,16 +43,10 @@ interface IconGeometry {
 }
 
 const APP_OPEN_EASE = 'cubic-bezier(0.22, 0.61, 0.36, 1)'
-const APP_CLOSE_EASE = 'cubic-bezier(0.25, 0.1, 0.25, 1)'
 const APP_OPEN_DURATION = 360
 const APP_CLOSE_DURATION = 340
 const REDUCED_MOTION_DURATION = 180
 const MORPH_STEPS = 8
-
-const prefersReducedMotion = (): boolean =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const getAppIdFromPath = (pathname: string): string | null => {
   if (pathname === '/') return null
@@ -247,6 +242,7 @@ function AppContent(): React.JSX.Element {
     const node = appContainerRef.current
     if (!node || transitionState === 'idle') return
 
+    const isOpening = transitionState === 'opening'
     const reduced = prefersReducedMotion()
     const appId = getAppIdFromPath(displayedLocation.pathname)
     const standIn = standInRef.current
@@ -269,17 +265,16 @@ function AppContent(): React.JSX.Element {
 
     const geom = !reduced ? measureIconGeometry(screenRef.current, appId) : null
 
-    const positionStandIn = (): void => {
-      if (!standIn) return
-      if (!geom) {
+    if (standIn) {
+      if (geom) {
+        standIn.style.left = `${geom.cropX0}px`
+        standIn.style.top = `${geom.cropY0}px`
+        standIn.style.width = `${geom.iconW / geom.scale}px`
+        standIn.style.height = `${geom.iconH / geom.scale}px`
+        standIn.style.setProperty('--stand-scale', String(geom.scale))
+      } else {
         standIn.style.opacity = '0'
-        return
       }
-      standIn.style.left = `${geom.cropX0}px`
-      standIn.style.top = `${geom.cropY0}px`
-      standIn.style.width = `${geom.iconW / geom.scale}px`
-      standIn.style.height = `${geom.iconH / geom.scale}px`
-      standIn.style.setProperty('--stand-scale', String(geom.scale))
     }
 
     const clearInlineStyles = (): void => {
@@ -291,9 +286,79 @@ function AppContent(): React.JSX.Element {
       }
     }
 
-    if (transitionState === 'opening') {
-      positionStandIn()
+    const startAnimation = (): void => {
+      if (cancelled) return
+      setHomeReceded(isOpening)
 
+      const duration = reduced
+        ? REDUCED_MOTION_DURATION
+        : isOpening
+          ? APP_OPEN_DURATION
+          : APP_CLOSE_DURATION
+      const easing = reduced ? 'ease-out' : isOpening ? APP_OPEN_EASE : IOS6_EASE
+      const animations: Animation[] = []
+
+      if (geom) {
+        animations.push(
+          node.animate(buildIconMorphKeyframes(geom, transitionState), {
+            duration,
+            easing,
+            fill: 'forwards',
+          }),
+        )
+
+        if (standIn) {
+          const standKeyframes: Keyframe[] = isOpening
+            ? [
+                { opacity: 1, offset: 0 },
+                { opacity: 0, offset: 0.28 },
+                { opacity: 0, offset: 1 },
+              ]
+            : [
+                { opacity: 0, offset: 0 },
+                { opacity: 0, offset: 0.72 },
+                { opacity: 1, offset: 1 },
+              ]
+          animations.push(
+            standIn.animate(standKeyframes, { duration, easing: 'linear', fill: 'forwards' }),
+          )
+        }
+      } else {
+        animations.push(
+          node.animate(
+            isOpening ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
+            { duration, easing, fill: 'forwards' },
+          ),
+        )
+      }
+
+      if (reverseProgress !== null) {
+        const seekMs = duration * (1 - reverseProgress)
+        animations.forEach((a) => {
+          a.currentTime = seekMs
+        })
+      }
+
+      activeAnimationsRef.current = animations
+
+      Promise.all(animations.map(a => a.finished))
+        .then(() => {
+          if (cancelled) return
+          if (isOpening) {
+            clearInlineStyles()
+          } else {
+            setDisplayedLocation(latestLocationRef.current)
+          }
+          setTransitionState('idle')
+        })
+        .catch(() => {
+          // Cancelled due to interruption or unmount.
+        })
+    }
+
+    if (isOpening) {
+      // Park newly mounted app at its starting icon frame so React's mount &
+      // initial layout finish before frame 0 of the morph begins.
       if (geom) {
         const startFrame = buildIconMorphKeyframes(geom, 'opening')[0]
         node.style.transform = String(startFrame.transform ?? '')
@@ -302,135 +367,16 @@ function AppContent(): React.JSX.Element {
       } else {
         node.style.opacity = '0'
       }
-
-      const startAnimation = (): void => {
-        if (cancelled) return
-        setHomeReceded(true)
-
-        const duration = reduced ? REDUCED_MOTION_DURATION : APP_OPEN_DURATION
-        const easing = reduced ? 'ease-out' : APP_OPEN_EASE
-        const animations: Animation[] = []
-
-        if (geom) {
-          const morphAnim = node.animate(buildIconMorphKeyframes(geom, 'opening'), {
-            duration,
-            easing,
-            fill: 'forwards',
-          })
-          animations.push(morphAnim)
-
-          if (standIn) {
-            const standAnim = standIn.animate(
-              [
-                { opacity: 1, offset: 0 },
-                { opacity: 0, offset: 0.28 },
-                { opacity: 0, offset: 1 },
-              ],
-              { duration, easing: 'linear', fill: 'forwards' },
-            )
-            animations.push(standAnim)
-          }
-        } else {
-          animations.push(
-            node.animate([{ opacity: 0 }, { opacity: 1 }], {
-              duration,
-              easing,
-              fill: 'forwards',
-            }),
-          )
-        }
-
-        if (reverseProgress !== null) {
-          const seekMs = duration * (1 - reverseProgress)
-          animations.forEach((a) => {
-            a.currentTime = seekMs
-          })
-        }
-
-        activeAnimationsRef.current = animations
-
-        Promise.all(animations.map(a => a.finished))
-          .then(() => {
-            if (cancelled) return
-            clearInlineStyles()
-            setTransitionState('idle')
-          })
-          .catch(() => {
-            // Cancelled due to interruption or unmount.
-          })
-      }
-
       rafId = window.requestAnimationFrame(startAnimation)
-
-      return () => {
-        cancelled = true
-        window.cancelAnimationFrame(rafId)
-        activeAnimationsRef.current.forEach(a => a.cancel())
-        activeAnimationsRef.current = []
-        clearInlineStyles()
-      }
-    }
-
-    // transitionState === 'closing'
-    positionStandIn()
-    setHomeReceded(false)
-
-    const duration = reduced ? REDUCED_MOTION_DURATION : APP_CLOSE_DURATION
-    const easing = reduced ? 'ease-out' : APP_CLOSE_EASE
-    const animations: Animation[] = []
-
-    if (geom) {
-      const morphAnim = node.animate(buildIconMorphKeyframes(geom, 'closing'), {
-        duration,
-        easing,
-        fill: 'forwards',
-      })
-      animations.push(morphAnim)
-
-      if (standIn) {
-        const standAnim = standIn.animate(
-          [
-            { opacity: 0, offset: 0 },
-            { opacity: 0, offset: 0.72 },
-            { opacity: 1, offset: 1 },
-          ],
-          { duration, easing: 'linear', fill: 'forwards' },
-        )
-        animations.push(standAnim)
-      }
     } else {
-      animations.push(
-        node.animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration,
-          easing,
-          fill: 'forwards',
-        }),
-      )
+      startAnimation()
     }
-
-    if (reverseProgress !== null) {
-      const seekMs = duration * (1 - reverseProgress)
-      animations.forEach((a) => {
-        a.currentTime = seekMs
-      })
-    }
-
-    activeAnimationsRef.current = animations
-
-    Promise.all(animations.map(a => a.finished))
-      .then(() => {
-        if (cancelled) return
-        setDisplayedLocation(latestLocationRef.current)
-        setTransitionState('idle')
-      })
-      .catch(() => {
-        // Cancelled due to interruption or unmount.
-      })
 
     return () => {
       cancelled = true
-      // Runs after React applies app-container--hidden and restores the real icon,
-      // preventing any 1-frame flash when releasing the forwards fill.
+      window.cancelAnimationFrame(rafId)
+      // On close finish this runs right after React applies app-container--hidden
+      // and restores the real icon, preventing any 1-frame flash.
       activeAnimationsRef.current.forEach(a => a.cancel())
       activeAnimationsRef.current = []
       clearInlineStyles()
@@ -438,7 +384,7 @@ function AppContent(): React.JSX.Element {
   }, [displayedLocation.pathname, transitionState])
 
   const openApp = useCallback(
-    (_appName: string, path: string): void => {
+    (path: string): void => {
       navigate(path)
     },
     [navigate],
