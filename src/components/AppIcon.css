@@ -13,23 +13,8 @@
   border: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-
-  /* Entrance animation */
-  animation: iconFadeIn 0.4s var(--spring-bounce) backwards;
-
-  /* Smooth hover/press transitions */
-  transition: transform 0.15s var(--spring-bounce);
-}
-
-@keyframes iconFadeIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.5);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
 }
 
 /* A real Springboard has no hover state. Keep a restrained one for pointer
@@ -52,14 +37,6 @@
   background: rgba(0, 0, 0, 0.28);
   z-index: 12;
   pointer-events: none;
-}
-
-/* While the app window is standing in for this icon, the icon itself steps
-   aside. Otherwise it sits behind the shrinking window and the two read as two
-   objects instead of one morphing entity. Only the glyph is vacated - the label
-   stays, exactly as it does on iOS until the window covers it. */
-.app-icon--vacated .app-icon__image {
-  visibility: hidden;
 }
 
 /* Focus state for accessibility */

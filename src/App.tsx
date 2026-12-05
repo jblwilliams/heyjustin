@@ -1,10 +1,9 @@
 import {
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
-  type MouseEvent,
-  type CSSProperties,
 } from 'react'
 import {
   BrowserRouter as Router,
@@ -12,6 +11,7 @@ import {
   Route,
   useNavigate,
   useLocation,
+  type Location,
 } from 'react-router-dom'
 import DeviceFrame from './components/DeviceFrame'
 import HomeScreen from './pages/HomeScreen'
@@ -26,31 +26,33 @@ import { Wallpaper } from './components/Wallpaper'
 import './styles/variables.css'
 import './App.css'
 
-type AnimationState = 'idle' | 'opening' | 'closing'
-type Origin = {
-  x: number
-  y: number
-  scaleX: number
-  scaleY: number
-  uniform: number
-  standLeft: number
-  standTop: number
-  standWidth: number
-  standHeight: number
-  radius: string
-} | null
+type TransitionState = 'idle' | 'opening' | 'closing'
+
+const IOS6_SPRINGBOARD_EASE = 'cubic-bezier(0.25, 0.1, 0.25, 1)'
+const APP_OPEN_DURATION = 320
+const APP_CLOSE_DURATION = 300
+const REDUCED_MOTION_DURATION = 180
+const LAUNCH_MIN_SCALE = 0.14
+
+const prefersReducedMotion = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function AppContent(): React.JSX.Element {
   const navigate = useNavigate()
   const location = useLocation()
-  const screenRef = useRef<HTMLDivElement | null>(null)
   const appContainerRef = useRef<HTMLDivElement | null>(null)
   const baseTitleRef = useRef<string>(document.title)
+  const activeAnimationRef = useRef<Animation | null>(null)
+  const latestLocationRef = useRef<Location>(location)
 
   const [time, setTime] = useState<Date>(new Date())
-  const [animationState, setAnimationState] = useState<AnimationState>('idle')
-  const [activeApp, setActiveApp] = useState<string | null>(null)
-  const [origin, setOrigin] = useState<Origin>(null)
+  const [displayedLocation, setDisplayedLocation] = useState<Location>(location)
+  const [transitionState, setTransitionState] = useState<TransitionState>('idle')
+  const [homeScattered, setHomeScattered] = useState<boolean>(location.pathname !== '/')
+
+  latestLocationRef.current = location
 
   useEffect(() => {
     const timer = setInterval(() => setTime(new Date()), 60000)
@@ -58,6 +60,7 @@ function AppContent(): React.JSX.Element {
   }, [])
 
   const isHome = location.pathname === '/'
+  const isDisplayedHome = displayedLocation.pathname === '/'
 
   useEffect(() => {
     const baseTitle = baseTitleRef.current || 'Justin Williams'
@@ -104,149 +107,201 @@ function AppContent(): React.JSX.Element {
     return setTitle()
   }, [location.pathname])
 
-  const openApp = useCallback(
-    (appName: string, path: string, event: MouseEvent<HTMLElement>): void => {
-      // Measure the icon glyph, not the button - the button also wraps the label,
-      // which would push the origin below the icon and overstate its width.
-      const button = event.currentTarget as HTMLElement
-      const iconEl = button.querySelector('.app-icon__image') ?? button
-      const iconRect = iconEl.getBoundingClientRect()
-      const screenRect = screenRef.current?.getBoundingClientRect()
+  // Drive OS launch/minimize transitions directly from router location changes so
+  // Home button presses, icon taps, deep links, and browser Back/Forward all
+  // share one consistent, interruptible iOS 6 SpringBoard transition.
+  useLayoutEffect(() => {
+    if (location.key === displayedLocation.key && location.pathname === displayedLocation.pathname) {
+      return
+    }
 
-      // A zero-sized rect (hidden tab, not yet laid out) would make the scale
-      // divisions non-finite; fall back to the keyframes' own defaults instead.
-      if (screenRect && screenRect.width > 0 && screenRect.height > 0) {
-        // Icon geometry in the screen's own coordinate space
-        const iconX = iconRect.left - screenRect.left
-        const iconY = iconRect.top - screenRect.top
-        const scaleX = iconRect.width / screenRect.width
-        const scaleY = iconRect.height / screenRect.height
+    const wasHome = displayedLocation.pathname === '/'
+    const goingHome = location.pathname === '/'
 
-        // The content scales by a single factor so it never deforms. Take the
-        // larger axis so it still covers the collapsed frame.
-        const uniform = Math.max(scaleX, scaleY)
+    if (goingHome && !wasHome) {
+      // Keep the current app mounted in displayedLocation while it shrinks away.
+      setTransitionState('closing')
+      return
+    }
 
-        // Scaling about the icon's CENTRE does not land the box on the icon - it
-        // holds that point at the same *fractional* position inside the shrinking
-        // box, so the box settles near the icon rather than onto it. Solving
-        // left = originX * (1 - scaleX) for left === iconX gives the origin that
-        // makes the collapsed frame coincide with the icon exactly.
-        const originX = iconX / (1 - scaleX)
-        const originY = iconY / (1 - scaleY)
+    if (!goingHome && (wasHome || transitionState === 'closing')) {
+      setDisplayedLocation(location)
+      setTransitionState('opening')
+      return
+    }
 
-        // The frame and the content share that origin, so together they compose
-        // to a uniform scale of `uniform` about it. Inverting that mapping gives
-        // where the stand-in must sit to land on the icon.
-        setOrigin({
-          x: originX,
-          y: originY,
-          scaleX,
-          scaleY,
-          uniform,
-          standLeft: originX + (iconX - originX) / uniform,
-          standTop: originY + (iconY - originY) / uniform,
-          standWidth: iconRect.width / uniform,
-          standHeight: iconRect.height / uniform,
-          // Read the icon's own radius rather than assuming the token - it steps
-          // up from 13px to 15px at the tablet breakpoint.
-          radius: window.getComputedStyle(iconEl).borderTopLeftRadius,
+    // Intra-app navigation (e.g. /notes -> /notes/:slug) updates immediately.
+    setDisplayedLocation(location)
+  }, [location, displayedLocation, transitionState])
+
+  // Execute pure GPU-composited transform + opacity WAAPI animations for the app
+  // window, synchronized with HomeScreen's radial icon scatter.
+  useLayoutEffect(() => {
+    const node = appContainerRef.current
+    if (!node || transitionState === 'idle') return
+
+    const reduced = prefersReducedMotion()
+    let cancelled = false
+    let rafId = 0
+
+    // Snapshot any in-flight transform/opacity so mid-transition interrupts
+    // reverse smoothly from the current visual frame rather than snapping.
+    let interruptedTransform: string | null = null
+    let interruptedOpacity: number | null = null
+    if (activeAnimationRef.current) {
+      const computed = window.getComputedStyle(node)
+      interruptedTransform = computed.transform === 'none' ? 'translate3d(0, 0, 0) scale(1)' : computed.transform
+      interruptedOpacity = Number.parseFloat(computed.opacity)
+      activeAnimationRef.current.cancel()
+      activeAnimationRef.current = null
+    }
+
+    if (transitionState === 'opening') {
+      const startTransform =
+        interruptedTransform ??
+        (reduced ? 'translate3d(0, 0, 0) scale(1)' : `translate3d(0, 0, 0) scale(${LAUNCH_MIN_SCALE})`)
+      const startOpacity = interruptedOpacity !== null && Number.isFinite(interruptedOpacity) ? interruptedOpacity : 0
+
+      // Hold the newly mounted app at its initial frame while React's commit
+      // and initial layout settle, so frame 0 of the animation never drops.
+      node.style.transform = startTransform
+      node.style.opacity = String(startOpacity)
+
+      const startAnimation = (): void => {
+        if (cancelled) return
+
+        // Scatter the SpringBoard icons in the exact same animation frame.
+        setHomeScattered(true)
+
+        const keyframes: Keyframe[] = reduced
+          ? [
+              { opacity: startOpacity },
+              { opacity: 1 },
+            ]
+          : [
+              { transform: startTransform, opacity: startOpacity, offset: 0 },
+              { opacity: 1, offset: 0.24 },
+              { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1, offset: 1 },
+            ]
+
+        const anim = node.animate(keyframes, {
+          duration: reduced ? REDUCED_MOTION_DURATION : APP_OPEN_DURATION,
+          easing: IOS6_SPRINGBOARD_EASE,
+          fill: 'forwards',
         })
-      } else {
-        setOrigin(null)
+        activeAnimationRef.current = anim
+
+        anim.finished
+          .then(() => {
+            if (cancelled) return
+            node.style.transform = ''
+            node.style.opacity = ''
+            setTransitionState('idle')
+          })
+          .catch(() => {
+            // Cancelled due to interruption or unmount.
+          })
       }
 
-      setActiveApp(appName.toLowerCase())
-      setAnimationState('opening')
+      rafId = window.requestAnimationFrame(startAnimation)
+
+      return () => {
+        cancelled = true
+        window.cancelAnimationFrame(rafId)
+        if (activeAnimationRef.current) {
+          activeAnimationRef.current.cancel()
+          activeAnimationRef.current = null
+        }
+        node.style.transform = ''
+        node.style.opacity = ''
+      }
+    }
+
+    // transitionState === 'closing'
+    const startTransform = interruptedTransform ?? 'translate3d(0, 0, 0) scale(1)'
+    const startOpacity = interruptedOpacity !== null && Number.isFinite(interruptedOpacity) ? interruptedOpacity : 1
+
+    // Swoop SpringBoard icons back in simultaneously with the app collapsing.
+    setHomeScattered(false)
+
+    const keyframes: Keyframe[] = reduced
+      ? [
+          { opacity: startOpacity },
+          { opacity: 0 },
+        ]
+      : [
+          { transform: startTransform, opacity: startOpacity, offset: 0 },
+          { opacity: startOpacity, offset: 0.7 },
+          { transform: `translate3d(0, 0, 0) scale(${LAUNCH_MIN_SCALE})`, opacity: 0, offset: 1 },
+        ]
+
+    const anim = node.animate(keyframes, {
+      duration: reduced ? REDUCED_MOTION_DURATION : APP_CLOSE_DURATION,
+      easing: IOS6_SPRINGBOARD_EASE,
+      fill: 'forwards',
+    })
+    activeAnimationRef.current = anim
+
+    anim.finished
+      .then(() => {
+        if (cancelled) return
+        setDisplayedLocation(latestLocationRef.current)
+        setTransitionState('idle')
+      })
+      .catch(() => {
+        // Cancelled due to interruption or unmount.
+      })
+
+    return () => {
+      cancelled = true
+      // Cleanup runs after React applies app-container--hidden on close finish,
+      // preventing any 1-frame flash when releasing the forwards fill.
+      if (activeAnimationRef.current) {
+        activeAnimationRef.current.cancel()
+        activeAnimationRef.current = null
+      }
+      node.style.transform = ''
+      node.style.opacity = ''
+    }
+  }, [transitionState])
+
+  const openApp = useCallback(
+    (_appName: string, path: string): void => {
       navigate(path)
     },
     [navigate],
   )
 
-  // Note: We don't reset animationState after closing - keeping 'closing' preserves
-  // the animation end state (via CSS forwards) which prevents a flash.
   const closeApp = useCallback((): void => {
     if (isHome) return
-    setAnimationState('closing')
-  }, [isHome])
+    navigate('/')
+  }, [isHome, navigate])
 
-  // Let the CSS animations run to completion rather than racing them with
-  // timeouts - dropping the class early would snap the window to its end state.
-  useEffect(() => {
-    const node = appContainerRef.current
-    if (!node || animationState === 'idle') return
-
-    const finish = (): void => {
-      if (animationState === 'opening') setAnimationState('idle')
-      else navigate('/')
-    }
-
-    const expected = animationState === 'opening' ? 'appOpen' : 'appClose'
-    const handleAnimationEnd = (event: AnimationEvent): void => {
-      if (event.target !== node) return
-      if (event.animationName !== expected) return
-      finish()
-    }
-
-    node.addEventListener('animationend', handleAnimationEnd)
-
-    // Safety net for when the animation never fires at all - a backgrounded tab,
-    // or animations disabled. Derived from the stylesheet's own duration so the
-    // two can't drift apart.
-    const style = window.getComputedStyle(node)
-    const declared =
-      (parseFloat(style.animationDuration) + parseFloat(style.animationDelay)) * 1000
-    const fallback = window.setTimeout(finish, (Number.isFinite(declared) ? declared : 400) + 80)
-
-    return () => {
-      node.removeEventListener('animationend', handleAnimationEnd)
-      window.clearTimeout(fallback)
-    }
-  }, [animationState, navigate])
-
-  // The window and the icon are two halves of one object, so exactly one of them
-  // is ever visible: whenever the window is on screen the icon steps aside, and
-  // the moment the window hides the icon comes back - in the same commit, so
-  // there's no frame where both or neither is showing.
-  const isWindowHidden = isHome && animationState !== 'opening'
-  const vacatedIcon = isWindowHidden ? null : activeApp
+  const isWindowHidden = isDisplayedHome && transitionState === 'idle'
+  const isWallpaperPaused = !isHome && transitionState === 'idle'
 
   const getAppContainerClasses = (): string => {
     const classes = ['app-container']
-    if (animationState === 'opening') classes.push('app-container--opening')
-    else if (animationState === 'closing') classes.push('app-container--closing')
-    if (activeApp) classes.push(`app-container--${activeApp}`)
+    if (transitionState === 'opening') classes.push('app-container--opening')
+    else if (transitionState === 'closing') classes.push('app-container--closing')
     if (isWindowHidden) classes.push('app-container--hidden')
     return classes.join(' ')
   }
 
-  const getAppContainerStyle = (): CSSProperties | undefined => {
-    if (!origin) return undefined
-    return {
-      '--app-origin-x': `${origin.x}px`,
-      '--app-origin-y': `${origin.y}px`,
-      '--app-start-scale-x': origin.scaleX,
-      '--app-start-scale-y': origin.scaleY,
-      '--app-start-uniform': origin.uniform,
-      '--app-stand-left': `${origin.standLeft}px`,
-      '--app-stand-top': `${origin.standTop}px`,
-      '--app-stand-width': `${origin.standWidth}px`,
-      '--app-stand-height': `${origin.standHeight}px`,
-      '--app-icon-radius': origin.radius,
-    } as CSSProperties
-  }
-
   return (
     <DeviceFrame time={time} isHome={isHome} onHomePress={closeApp}>
-      <div ref={screenRef} className="device-screen">
-        <Wallpaper dropCount={200} seed={2007} />
-        <HomeScreen isHome={isHome} onOpenApp={openApp} vacatedIcon={vacatedIcon} />
-        <div
-          ref={appContainerRef}
-          className={getAppContainerClasses()}
-          style={getAppContainerStyle()}
-        >
+      <div className="device-screen">
+        <Wallpaper dropCount={200} seed={2007} paused={isWallpaperPaused} />
+        <HomeScreen
+          isHome={isHome}
+          scattered={homeScattered}
+          transitionState={transitionState}
+          onOpenApp={openApp}
+        />
+        <div ref={appContainerRef} className={getAppContainerClasses()}>
           <div className="app-container__viewport">
-            <Routes>
+            <Routes location={displayedLocation}>
+              <Route path="/" element={null} />
               <Route path="/notes" element={<NotesApp />} />
               <Route path="/notes/:slug" element={<NotesApp />} />
               <Route path="/about" element={<AboutApp />} />
@@ -255,17 +310,6 @@ function AppContent(): React.JSX.Element {
               <Route path="/talks" element={<TalksApp />} />
               <Route path="/talks/:slug" element={<TalksApp />} />
             </Routes>
-            {/* Needs the measured icon geometry to size itself, so it only
-                renders when we actually have an origin to morph from. */}
-            {activeApp && origin && (
-              <div
-                className={`app-container__icon app-icon__image--${activeApp}`}
-                aria-hidden="true"
-              >
-                <div className="app-icon__gloss" />
-                <div className="app-icon__highlight" />
-              </div>
-            )}
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import { useLayoutEffect, useRef, type MouseEvent } from 'react'
 import AppIcon from '../components/AppIcon'
 import './HomeScreen.css'
 
@@ -12,23 +12,26 @@ interface AppConfig {
 interface HomeScreenProps {
   /**
    * Whether the home screen is currently the active view
-   * Used to control visibility/interactions when apps are open
+   * Used to control interactions when apps are open
    */
   isHome: boolean
 
   /**
-   * Handler to open an app with animation from the tapped icon
-   * @param appName - Display name of the app
-   * @param path - Route path to navigate to
-   * @param event - Mouse event for calculating animation origin
+   * Whether the SpringBoard icons and dock are currently scattered off-screen
+   * (true while an app is opening or open; false when closing or idle at home)
    */
-  onOpenApp: (appName: string, path: string, event: MouseEvent<HTMLElement>) => void
+  scattered: boolean
 
   /**
-   * Id of the app whose icon is currently being stood in for by the app window
-   * mid-morph. That icon hides so it isn't seen behind the window.
+   * Current OS transition phase so icons animate only during active
+   * opening/closing transitions (never on deep-link mount or window resize)
    */
-  vacatedIcon?: string | null
+  transitionState: 'idle' | 'opening' | 'closing'
+
+  /**
+   * Handler to open an app
+   */
+  onOpenApp: (appName: string, path: string, event: MouseEvent<HTMLElement>) => void
 }
 
 const apps: AppConfig[] = [
@@ -64,18 +67,79 @@ const apps: AppConfig[] = [
   },
 ]
 
-function HomeScreen({ isHome, onOpenApp, vacatedIcon = null }: HomeScreenProps): React.JSX.Element {
+function HomeScreen({
+  isHome,
+  scattered,
+  transitionState,
+  onOpenApp,
+}: HomeScreenProps): React.JSX.Element {
+  const screenRef = useRef<HTMLDivElement | null>(null)
+  const gridRef = useRef<HTMLDivElement | null>(null)
+
+  useLayoutEffect(() => {
+    const screen = screenRef.current
+    const grid = gridRef.current
+    if (!screen || !grid) return
+
+    // Compute each icon's 2D radial scatter vector from screen center using
+    // transform-immune offset geometry so icons fly smoothly off-screen in
+    // authentic iOS 6 SpringBoard fashion even after viewport resizes.
+    const updateScatterVectors = (): void => {
+      const width = screen.clientWidth
+      const height = screen.clientHeight
+      if (width <= 0 || height <= 0) return
+
+      const centerX = width / 2
+      const centerY = height / 2
+      const radialPush = Math.min(width, height) * 0.42
+      const gridLeft = grid.offsetLeft
+      const gridTop = grid.offsetTop
+
+      for (const child of Array.from(grid.children)) {
+        const iconEl = child as HTMLElement
+        const iconCenterX = gridLeft + iconEl.offsetLeft + iconEl.offsetWidth / 2
+        const iconCenterY = gridTop + iconEl.offsetTop + iconEl.offsetHeight / 2
+
+        const dx = iconCenterX - centerX
+        const dy = iconCenterY - centerY
+        const dist = Math.hypot(dx, dy)
+        const ux = dist > 1 ? dx / dist : 0
+        const uy = dist > 1 ? dy / dist : -1
+
+        const scatterX = Math.round(dx * 1.15 + ux * radialPush)
+        const scatterY = Math.round(dy * 1.15 + uy * radialPush)
+
+        iconEl.style.setProperty('--scatter-x', `${scatterX}px`)
+        iconEl.style.setProperty('--scatter-y', `${scatterY}px`)
+      }
+    }
+
+    updateScatterVectors()
+
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(updateScatterVectors)
+    observer.observe(screen)
+    return () => observer.disconnect()
+  }, [])
+
+  const classes = [
+    'home-screen',
+    !isHome ? 'home-screen--inactive' : '',
+    scattered ? 'home-screen--scattered' : '',
+    transitionState !== 'idle' ? `home-screen--${transitionState}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
-    <div className={`home-screen ${!isHome ? 'home-screen--inactive' : ''}`}>
-      <div className="home-screen__grid">
-        {apps.map((app, index) => (
+    <div ref={screenRef} className={classes}>
+      <div ref={gridRef} className="home-screen__grid">
+        {apps.map((app) => (
           <AppIcon
             key={app.id}
             name={app.name}
             icon={app.icon}
             onClick={(event) => onOpenApp(app.name, app.path, event)}
-            animationDelay={index * 50}
-            vacated={app.id === vacatedIcon}
           />
         ))}
       </div>

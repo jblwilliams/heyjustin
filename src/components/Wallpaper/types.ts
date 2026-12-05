@@ -42,6 +42,8 @@ export interface RendererProps {
   height: number;
   /** Optional CSS class name */
   className?: string;
+  /** Pause continuous animation frames when wallpaper is occluded */
+  paused?: boolean;
 }
 
 /**
@@ -58,4 +60,6 @@ export interface WallpaperProps {
   seed?: number;
   /** Color variant */
   variant?: 'default' | 'dark';
+  /** Pause continuous animation frames when wallpaper is occluded */
+  paused?: boolean;
 }

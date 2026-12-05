@@ -29,9 +29,31 @@
   row-gap: 20px;
   padding: 24px 16px 100px;
   flex: 1;
+}
 
-  /* Fade in animation for icons */
-  animation: fadeIn 0.5s ease-out;
+/* ============================================
+   iOS 6 SPRINGBOARD SCATTER TRANSITION
+   Icons swoop radially off-screen as an app expands from center,
+   and glide back into the grid when returning home.
+   Pure transform + opacity for 60fps GPU compositing.
+   ============================================ */
+.home-screen--opening .app-icon {
+  will-change: transform, opacity;
+  transition:
+    transform var(--animation-app-open) var(--ios-launch-ease),
+    opacity 0.24s ease-out;
+}
+
+.home-screen--closing .app-icon {
+  will-change: transform, opacity;
+  transition:
+    transform var(--animation-app-close) var(--ios-launch-ease),
+    opacity 0.24s ease-out;
+}
+
+.home-screen--scattered .app-icon {
+  transform: translate3d(var(--scatter-x, 0px), var(--scatter-y, -240px), 0) scale(1.22);
+  opacity: 0;
 }
 
 /* ============================================
@@ -41,7 +63,7 @@
   position: absolute;
   bottom: 16px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate3d(-50%, 0, 0);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -78,20 +100,43 @@
     /* External shadow - floating effect */
     0 6px 20px rgba(0, 0, 0, 0.30),
     0 2px 6px rgba(0, 0, 0, 0.20);
-
-  /* Subtle animation on load */
-  animation: dockSlideUp 0.6s var(--spring-bounce);
 }
 
-/* Dock slide up animation */
-@keyframes dockSlideUp {
-  0% {
-    opacity: 0;
-    transform: translateX(-50%) translateY(20px);
+.home-screen--opening .dock {
+  will-change: transform, opacity;
+  transition:
+    transform var(--animation-app-open) var(--ios-launch-ease),
+    opacity 0.24s ease-out;
+}
+
+.home-screen--closing .dock {
+  will-change: transform, opacity;
+  transition:
+    transform var(--animation-app-close) var(--ios-launch-ease),
+    opacity 0.24s ease-out;
+}
+
+.home-screen--scattered .dock {
+  transform: translate3d(-50%, 130%, 0);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-screen--opening .app-icon,
+  .home-screen--closing .app-icon,
+  .home-screen--opening .dock,
+  .home-screen--closing .dock {
+    transition: opacity 0.18s ease-out;
   }
-  100% {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
+
+  .home-screen--scattered .app-icon {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0;
+  }
+
+  .home-screen--scattered .dock {
+    transform: translate3d(-50%, 0, 0);
+    opacity: 0;
   }
 }
 
