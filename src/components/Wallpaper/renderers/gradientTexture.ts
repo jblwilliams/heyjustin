@@ -16,7 +16,7 @@ export const createWallpaperGradientTexture = (width = 512, height = 1024) => {
 
   const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
   // Mirror `src/components/Wallpaper/Wallpaper.css` so the CSS fallback and the
-  // shader renderer don't "pop" between two different gradients on first paint.
+  // shader renderer share the exact iOS 6 teal-to-silver palette.
   gradient.addColorStop(0.0, readCssVar('--wallpaper-top', '#4fa5b5'));
   gradient.addColorStop(0.06, readCssVar('--wallpaper-upper', '#6aacb8'));
   gradient.addColorStop(0.16, readCssVar('--wallpaper-mid-upper', '#88b5bb'));
@@ -28,11 +28,58 @@ export const createWallpaperGradientTexture = (width = 512, height = 1024) => {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  // Subtle painterly atmospheric light & overcast bokeh so clear droplets have
+  // genuine soft-vs-sharp optical refraction and mirror reflection to pick up.
+  const drawAtmosphereGlow = (
+    cx: number,
+    cy: number,
+    r: number,
+    innerColor: string,
+    outerColor: string,
+  ) => {
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    glow.addColorStop(0, innerColor);
+    glow.addColorStop(1, outerColor);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+  };
+
+  // Soft overcast sky break near upper-left & upper-right
+  drawAtmosphereGlow(
+    width * 0.28,
+    height * 0.14,
+    width * 0.62,
+    'rgba(218, 242, 246, 0.16)',
+    'rgba(218, 242, 246, 0)',
+  );
+  drawAtmosphereGlow(
+    width * 0.78,
+    height * 0.24,
+    width * 0.55,
+    'rgba(195, 228, 234, 0.12)',
+    'rgba(195, 228, 234, 0)',
+  );
+  // Subtle cool-slate misty depth near middle and lower corners
+  drawAtmosphereGlow(
+    width * 0.62,
+    height * 0.58,
+    width * 0.68,
+    'rgba(78, 108, 118, 0.08)',
+    'rgba(78, 108, 118, 0)',
+  );
+  drawAtmosphereGlow(
+    width * 0.2,
+    height * 0.78,
+    width * 0.58,
+    'rgba(225, 234, 236, 0.10)',
+    'rgba(225, 234, 236, 0)',
+  );
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
-  // `texLod()` in the shader expects mipmaps to exist for higher "blur" levels.
-  // Using a power-of-two canvas keeps WebGL1 + WebGL2 happy here.
+  // Mipmaps let the glass background sample softly out-of-focus while droplets
+  // focus sharp inverted reflections at mip 0.
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;

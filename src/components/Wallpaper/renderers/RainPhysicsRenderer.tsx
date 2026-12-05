@@ -23,7 +23,7 @@ const parseNumber = (value: string | undefined, fallback: number): number => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
-// Keep the iconic calm iOS 6 droplet aesthetic by default; allow opt-in via env flags.
+// Keep the calm, painterly iOS 6 water-on-glass aesthetic by default.
 const ENABLE_THUNDER = parseFlag(import.meta.env.VITE_WALLPAPER_THUNDER, false);
 const ENABLE_ZOOM = parseFlag(import.meta.env.VITE_WALLPAPER_ZOOM, false);
 const FADE_SECONDS = parseNumber(import.meta.env.VITE_WALLPAPER_FADE_SECONDS, 0.6);
@@ -84,13 +84,19 @@ const RainPlane: React.FC<RainPlaneProps> = ({ paused, reducedMotion }) => {
           return mat2(c, -s, s, c);
         }
 
-        // Physically inspired optical shading for a single water droplet dome
-        // using exact analytical hemisphere normals (no finite-difference re-evals).
+        vec4 texLod(sampler2D sampler, vec2 uv, float lod) {
+          return texture2DLodEXT(sampler, uv, clamp(lod, 0.0, 8.0));
+        }
+
+        // Low-profile, painterly water-on-glass shading with natural teardrop
+        // silhouettes and mirror-like inverted atmospheric refraction.
         void applyDrop(
           inout vec3 col,
           vec2 delta,
           float r,
           vec2 stretch,
+          float teardrop,
+          float organicSeed,
           float opacity,
           float shadowStrength,
           vec2 screenUv,
@@ -99,54 +105,85 @@ const RainPlane: React.FC<RainPlaneProps> = ({ paused, reducedMotion }) => {
           if (r <= 0.0001 || opacity <= 0.001) return;
 
           vec2 q = (delta / r) / stretch;
-          // Subtle gravity sag: slightly narrower at top, fuller near the bottom.
-          q.x *= 1.0 + 0.07 * clamp(q.y, -1.0, 1.0);
 
-          float d = length(q);
+          // Natural gravity-weighted water contour (rounded teardrop, never pointy):
+          // upper half narrows smoothly with a rounded dome while the lower belly
+          // sits fuller and heavier against the glass.
+          float upperTaper = smoothstep(-0.25, 1.0, q.y);
+          float lowerBelly = smoothstep(0.15, -0.82, q.y);
+          q.x *= 1.0 + teardrop * (upperTaper * 0.62 - lowerBelly * 0.14);
+          q.y *= 1.0 - teardrop * upperTaper * 0.16;
 
-          // Offset cast shadow opposite the overhead light lifts each bead off the glass.
-          vec2 shadowOffset = vec2(-lightDir.x, -lightDir.y) * 0.34;
-          float sd = length(q - shadowOffset);
-          float dropMask = smoothstep(1.0, 0.85, d) * opacity;
-          float castShadow = smoothstep(1.16, 0.32, sd) * (1.0 - dropMask) * opacity;
-          col *= 1.0 - castShadow * 0.25 * shadowStrength;
+          // Subtle organic hand-painted contour variation so resting droplets
+          // feel natural rather than geometric circles.
+          float ang = atan(q.y, q.x);
+          float wobble =
+            0.055 * sin(2.0 * ang + organicSeed * TAU) +
+            0.032 * cos(3.0 * ang - organicSeed * 9.7);
+          float d = length(q) * (1.0 + wobble * (0.45 + 0.55 * (1.0 - teardrop)));
+
+          // Feather edge softly so droplets sit flush on the glass like real liquid.
+          float dropMask = smoothstep(1.0, 0.87, d) * opacity;
+
+          // Tight, understated contact shadow hugging the heavy bottom edge
+          // (no detached dark cartoon drop-shadow halo).
+          vec2 contactOffset = vec2(-lightDir.x * 0.08, -0.12 - teardrop * 0.03);
+          float sd = length((q - contactOffset) * vec2(0.96, 1.04));
+          float contactShadow = smoothstep(1.05, 0.60, sd) * (1.0 - dropMask) * opacity;
+          col *= 1.0 - contactShadow * 0.10 * shadowStrength;
 
           if (dropMask <= 0.001) return;
 
-          // Exact analytical hemisphere normal.
-          float r2 = min(dot(q, q), 0.999);
-          vec3 N = normalize(vec3(q.x, q.y, sqrt(1.0 - r2)));
+          // Low-profile analytical dome normal (flatter water contact angle
+          // avoids the thick spherical marble / cartoon bubble look).
+          float r2 = min(d * d, 0.999);
+          float nz = sqrt(1.0 - r2);
+          vec3 N = normalize(vec3(q.x * 0.72, q.y * 0.72, nz + 0.32));
 
-          // Inverted spherical refraction of the teal-to-grey glass backdrop.
-          vec2 refrUv = clamp(screenUv - q * 0.055, 0.004, 0.996);
-          vec3 refr = texture2D(iChannel0, refrUv).rgb;
+          // Painterly mirror/lens effect:
+          // Outside the drop the glass is softly misty; inside, the clear
+          // convex water film acts like a sharp tiny mirror reflecting the
+          // inverted sky/atmosphere at crisp mip 0.
+          vec2 refrOffset = vec2(q.x * 0.16, q.y * 0.28) + uPointer * 0.015;
+          vec2 refrUv = clamp(screenUv - refrOffset, 0.005, 0.995);
+          vec3 refr = texLod(iChannel0, refrUv, 0.0).rgb;
 
-          // Classic iOS 6 water-bead lensing: shaded upper dome, bright lower caustic,
-          // and a crisp dark meniscus edge from total internal reflection.
-          float topShade = smoothstep(-0.12, 0.92, q.y) * (0.35 + 0.65 * d);
-          float bottomCaustic = smoothstep(0.12, -0.88, q.y) * smoothstep(1.0, 0.42, d);
-          float meniscus = smoothstep(0.68, 0.96, d) * (1.0 - smoothstep(0.96, 1.0, d));
+          // Inverted vertical atmospheric mirror:
+          // - Upper inner crescent reflects deeper cool horizon tone
+          // - Lower inner belly catches luminous overcast sky reflection
+          float upperReflect = smoothstep(-0.12, 0.82, q.y) * smoothstep(0.16, 0.94, d);
+          float lowerSkyMirror = smoothstep(0.06, -0.78, q.y) * smoothstep(0.98, 0.30, d);
+
+          // Sample the actual bright upper-sky tint for authentic mirror continuity.
+          vec3 skyTint = texLod(iChannel0, vec2(clamp(screenUv.x - q.x * 0.18, 0.02, 0.98), 0.96), 1.0).rgb;
+          vec3 mirrorBright = mix(skyTint, vec3(0.88, 0.94, 0.97), 0.48);
 
           vec3 dropCol = refr;
-          dropCol *= 1.0 - topShade * 0.28 - meniscus * 0.24;
-          dropCol += vec3(0.88, 0.96, 0.99) * bottomCaustic * 0.26;
+          dropCol *= 1.0 - upperReflect * 0.18;
+          dropCol = mix(dropCol, mirrorBright, lowerSkyMirror * 0.36);
 
-          // Primary crisp pinpoint specular + soft dome sheen + opposite internal bounce.
+          // Whisper-thin liquid Fresnel edge (crisp painterly glass meniscus).
+          float fresnel = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.8);
+          float thinRim = smoothstep(0.84, 0.97, d) * (1.0 - smoothstep(0.97, 1.0, d));
+          dropCol *= 1.0 - thinRim * 0.12;
+          dropCol += mirrorBright * fresnel * 0.10;
+
+          // Delicate, tight realistic grazing glint on the upper curved shoulder.
           vec3 V = vec3(0.0, 0.0, 1.0);
           vec3 H = normalize(lightDir + V);
-          float specTight = pow(max(dot(N, H), 0.0), 54.0);
-          float specSoft = pow(max(dot(N, H), 0.0), 9.0);
-          vec3 bounceDir = normalize(vec3(-lightDir.x * 0.85, -lightDir.y * 0.9, 0.55));
-          float specBounce = pow(max(dot(N, normalize(bounceDir + V)), 0.0), 22.0);
+          float specGlint = pow(max(dot(N, H), 0.0), 104.0);
+          float specSheen = pow(max(dot(N, H), 0.0), 14.0);
+          vec3 lowerBounce = normalize(vec3(-lightDir.x * 0.6, -lightDir.y * 0.85, 0.7));
+          float bounceGlint = pow(max(dot(N, normalize(lowerBounce + V)), 0.0), 36.0);
 
-          dropCol += vec3(1.0) * (specTight * 0.64 + specSoft * 0.07 + specBounce * 0.16);
+          dropCol += vec3(0.96, 0.99, 1.0) * (specGlint * 0.34 + specSheen * 0.03 + bounceGlint * 0.10);
 
           col = mix(col, dropCol, dropMask);
         }
 
         // Rotated single-cell static/condensing droplet layer.
         // Radius, jitter, and threshold are evaluated strictly per-cell so neither
-        // drops nor their cast shadows ever clip or split at cell edges.
+        // drops nor their contact shadows ever clip or split at cell edges.
         void applyCondensationLayer(
           inout vec3 col,
           vec2 uv,
@@ -155,6 +192,7 @@ const RainPlane: React.FC<RainPlaneProps> = ({ paused, reducedMotion }) => {
           float densityThreshold,
           float minR,
           float maxR,
+          float teardropAmount,
           float shadowStrength,
           float seedOffset,
           float zoomScale,
@@ -168,34 +206,47 @@ const RainPlane: React.FC<RainPlaneProps> = ({ paused, reducedMotion }) => {
           vec2 st = fract(ruv) - 0.5;
           vec3 n = hash23(id + seedOffset * 13.7);
 
-          // Evaluate vertical screen position at the cell center (constant per cell)
-          // so the density gate and radius never vary across pixels of the same drop.
+          // Evaluate vertical screen position at cell center (constant per cell).
           vec2 cellUv = (rot2(-angle) * ((id + 0.5 - seedOffset) / scale)) / zoomScale;
           float cellScreenY = clamp((cellUv.y * 900.0) / max(uCssSize.y, 1.0) + 0.5, 0.0, 1.0);
 
-          // Slightly higher density and size toward the upper half like iOS 6.
           float yWeight = mix(1.0 - topBias, 1.0 + topBias * 0.45, cellScreenY);
           if (n.z < densityThreshold / max(yWeight, 0.25)) return;
 
-          // Gentle slow condensation breathing on a subset of beads.
-          float breathe = 0.9 + 0.1 * sin(t * (0.18 + n.x * 0.18) + n.y * TAU);
-          float r = mix(minR, maxR, n.x * n.x) * mix(0.85, 1.15, cellScreenY * topBias) * breathe;
-          r = min(r, 0.205);
+          // Subtle slow condensation breathing on a subset of drops.
+          float breathe = 0.93 + 0.07 * sin(t * (0.14 + n.x * 0.14) + n.y * TAU);
+          float sizeFrac = n.x * n.x;
+          float r = mix(minR, maxR, sizeFrac) * mix(0.86, 1.14, cellScreenY * topBias) * breathe;
+          r = min(r, 0.185);
 
-          float maxOffset = max(0.0, 0.48 - r * 1.55);
+          // Keep the slightly elongated teardrop tail + contact shadow strictly inside cell.
+          float maxOffset = max(0.0, 0.47 - r * 1.65);
           vec2 center = (vec2(n.y, fract(n.x * 37.3 + n.z * 19.1)) - 0.5) * 2.0 * maxOffset;
 
+          // Larger clinging drops sag slightly more into a natural pear/teardrop shape.
+          float localTeardrop = teardropAmount * mix(0.55, 1.15, sizeFrac);
           vec2 stretch = vec2(
-            mix(0.93, 1.07, fract(n.x * 17.1)),
-            mix(0.94, 1.08, fract(n.y * 23.7))
+            mix(0.88, 1.02, fract(n.x * 17.1)),
+            mix(1.02, 1.24, fract(n.y * 23.7))
           );
 
-          // Rotate delta back into screen orientation so light & gravity stay upright.
+          // Rotate delta back into upright screen coordinates so gravity points straight down.
           vec2 delta = rot2(-angle) * (st - center);
-          applyDrop(col, delta, r, stretch, 0.92, shadowStrength, screenUv, lightDir);
+          applyDrop(
+            col,
+            delta,
+            r,
+            stretch,
+            localTeardrop,
+            fract(n.x * 11.3 + n.y * 5.7),
+            0.90,
+            shadowStrength,
+            screenUv,
+            lightDir
+          );
         }
 
-        // Gravity-driven stick-slip sliding raindrop layer with pinned wake micro-beads.
+        // Gravity-driven stick-slip sliding teardrop layer with pinned wake micro-beads.
         void applySlidingLayer(
           inout vec3 col,
           vec2 uv,
@@ -210,11 +261,11 @@ const RainPlane: React.FC<RainPlaneProps> = ({ paused, reducedMotion }) => {
         ) {
           float colId = floor(uv.x * grid.x);
           vec3 colRand = hash23(vec2(colId, layerSeed));
-          float colSpeed = mix(0.7, 1.35, colRand.x) * speedScale;
+          float colSpeed = mix(0.68, 1.32, colRand.x) * speedScale;
           float colShift = colRand.y * 12.0;
 
           vec2 uvScroll = uv;
-          uvScroll.y += t * 0.12 * colSpeed + colShift;
+          uvScroll.y += t * 0.11 * colSpeed + colShift;
 
           vec2 id = floor(uvScroll * grid);
           vec2 st = fract(uvScroll * grid) - 0.5;
@@ -224,62 +275,76 @@ const RainPlane: React.FC<RainPlaneProps> = ({ paused, reducedMotion }) => {
 
           // Smooth monotonic stick-slip cycle: surface-tension pauses alternate
           // with smooth gravity glides, fading cleanly at cell entry and exit.
-          float ti = fract(t * 0.085 * colSpeed + n.z);
+          float ti = fract(t * 0.08 * colSpeed + n.z);
           float stickSlip = ti - 0.062 * sin(ti * TAU * 2.0);
           float vel = 1.0 - 0.78 * cos(ti * TAU * 2.0);
-          float dropY = mix(0.35, -0.35, stickSlip);
+          float dropY = mix(0.34, -0.34, stickSlip);
           float life = smoothstep(0.0, 0.14, ti) * smoothstep(1.0, 0.84, ti);
 
-          // World-Y horizontal meander so trailing micro-beads stay pinned on the
-          // exact path the sliding drop traveled across the glass.
-          float wy = uv.y * 15.0 + n.x * 24.0;
+          // World-Y horizontal meander so trailing wake beads stay pinned on the
+          // exact curved path the sliding teardrop traveled across the glass.
+          float wy = uv.y * 14.5 + n.x * 24.0;
           float wiggle = (sin(wy) * 0.55 + sin(wy * 2.15 + n.y * TAU) * 0.25) * 0.21;
           float dropX = (n.x - 0.5) * 0.36 + wiggle;
 
-          // Isotropic coordinates keep both main drop and trail beads truly circular.
           vec2 deltaIso = (st - vec2(dropX, dropY)) / grid;
-          float rMain = baseRadius * mix(0.78, 1.24, n.y) * (0.45 + 0.55 * life);
+          float rMain = baseRadius * mix(0.78, 1.22, n.y) * (0.45 + 0.55 * life);
 
-          // Wet sheen + stationary trailing micro-beads left behind the drop.
+          // Clear wet wake track + stationary teardrop micro-beads behind the sliding drop.
           float trailDist = st.y - dropY;
           if (trailDist > 0.0) {
             float trailFade =
               smoothstep(0.0, 0.025, trailDist) *
-              smoothstep(0.46, 0.0, trailDist) *
+              smoothstep(0.45, 0.0, trailDist) *
               life;
             float dxIso = (st.x - dropX) / grid.x;
 
-            // Subtle clear wet track along the wake.
-            float wetSheen = smoothstep(rMain * 0.55, 0.0, abs(dxIso)) * trailFade;
-            col += vec3(0.9, 0.96, 0.99) * wetSheen * 0.032;
+            // The sliding drop wipes the subtle mist, leaving a clearer glassy film track.
+            float trackMask = smoothstep(rMain * 0.62, 0.0, abs(dxIso)) * trailFade;
+            vec3 clearTrack = texLod(iChannel0, screenUv, 0.5).rgb;
+            col = mix(col, clearTrack * 1.02 + vec3(0.015, 0.02, 0.025), trackMask * 0.45);
 
             // Pinned wake micro-beads quantized in world Y.
-            float beadPitch = 46.0;
+            float beadPitch = 44.0;
             float beadId = floor(uv.y * beadPitch);
             float beadLocalY = (fract(uv.y * beadPitch) - 0.5) / beadPitch;
             vec3 bn = hash23(vec2(colId * 31.0 + beadId, layerSeed * 11.0 + id.y * 7.0));
 
             if (bn.z > 0.44 && trailFade > 0.02) {
-              float jitterX = (bn.x - 0.5) * rMain * 0.34;
-              float jitterY = (bn.y - 0.5) * (0.42 / beadPitch);
-              float rBead = rMain * mix(0.18, 0.34, bn.x) * sqrt(trailFade);
+              float jitterX = (bn.x - 0.5) * rMain * 0.30;
+              float jitterY = (bn.y - 0.5) * (0.40 / beadPitch);
+              float rBead = rMain * mix(0.17, 0.32, bn.x) * sqrt(trailFade);
               vec2 beadDelta = vec2(dxIso - jitterX, beadLocalY - jitterY);
               applyDrop(
                 col,
                 beadDelta,
                 rBead,
-                vec2(0.98, 1.04),
-                trailFade * 0.9,
-                0.75,
+                vec2(0.88, 1.22),
+                0.55,
+                bn.y,
+                trailFade * 0.88,
+                0.7,
                 screenUv,
                 lightDir
               );
             }
           }
 
-          // Dynamic teardrop elongation proportional to instantaneous slide speed.
-          vec2 stretch = vec2(1.0 - vel * 0.035, 1.0 + vel * 0.13);
-          applyDrop(col, deltaIso, rMain, stretch, life, 1.05, screenUv, lightDir);
+          // Pronounced natural teardrop silhouette that elongates as velocity increases.
+          float slideTeardrop = clamp(0.72 + vel * 0.20, 0.65, 1.0);
+          vec2 stretch = vec2(0.86 - vel * 0.03, 1.18 + vel * 0.18);
+          applyDrop(
+            col,
+            deltaIso,
+            rMain,
+            stretch,
+            slideTeardrop,
+            n.x,
+            life,
+            0.95,
+            screenUv,
+            lightDir
+          );
         }
 
         void main() {
@@ -291,39 +356,40 @@ const RainPlane: React.FC<RainPlaneProps> = ({ paused, reducedMotion }) => {
           vec2 px = (screenUv - 0.5) * uCssSize;
           vec2 uv = (px / 900.0) * zoomScale;
 
-          // Sample matching iOS 6 teal-to-grey base gradient.
-          vec3 col = texture2D(iChannel0, screenUv).rgb;
+          // Softly defocused misty glass backdrop (mip 2.8) so sharp mip-0 droplets
+          // stand out with a natural painterly mirror/lens contrast.
+          vec3 col = texLod(iChannel0, screenUv, 2.8).rgb;
 
-          // Overhead top-left light with subtle damped cursor response.
+          // Soft overhead light with subtle damped cursor response.
           vec3 lightDir = normalize(vec3(
-            -0.36 + uPointer.x * 0.22,
-            0.64 + uPointer.y * 0.18,
-            0.84
+            -0.30 + uPointer.x * 0.20,
+            0.68 + uPointer.y * 0.16,
+            0.86
           ));
 
-          // Layer 1: Fine sparkling condensation mist across the glass.
+          // Layer 1: Fine condensation mist across the glass (subtle, organic).
           applyCondensationLayer(
-            col, uv, 36.0, 0.19, 0.36, 0.055, 0.135, 0.55, 3.1, zoomScale, 0.15, T, screenUv, lightDir
+            col, uv, 38.0, 0.19, 0.38, 0.048, 0.115, 0.18, 0.45, 3.1, zoomScale, 0.15, T, screenUv, lightDir
           );
 
-          // Layer 2: Medium iOS 6 condensation droplets (rotated to avoid grid lines).
+          // Layer 2: Medium natural gravity-weighted clinging drops.
           applyCondensationLayer(
-            col, uv, 17.5, 0.42, 0.62, 0.085, 0.185, 0.85, 11.7, zoomScale, 0.32, T, screenUv, lightDir
+            col, uv, 17.5, 0.42, 0.64, 0.075, 0.16, 0.36, 0.75, 11.7, zoomScale, 0.30, T, screenUv, lightDir
           );
 
-          // Layer 3: Larger hero iOS 6 water beads (sparse, slightly biased upward).
+          // Layer 3: Larger gravity-weighted clinging teardrops (rounded pear contour).
           applyCondensationLayer(
-            col, uv, 10.5, -0.33, 0.74, 0.105, 0.20, 1.0, 27.4, zoomScale, 0.45, T, screenUv, lightDir
+            col, uv, 10.8, -0.33, 0.76, 0.095, 0.18, 0.52, 0.90, 27.4, zoomScale, 0.42, T, screenUv, lightDir
           );
 
-          // Layer 4: Secondary finer sliding drops with wake micro-beads.
+          // Layer 4: Secondary finer sliding teardrops with wake micro-beads.
           applySlidingLayer(
-            col, uv, vec2(12.5, 2.2), 0.0085, 0.9, 0.56, 4.3, T, screenUv, lightDir
+            col, uv, vec2(12.5, 2.2), 0.0078, 0.88, 0.56, 4.3, T, screenUv, lightDir
           );
 
-          // Layer 5: Primary hero sliding drops with stick-slip motion and wake beads.
+          // Layer 5: Primary sliding teardrops with stick-slip motion and wake beads.
           applySlidingLayer(
-            col, uv, vec2(7.5, 1.5), 0.0135, 1.05, 0.52, 13.9, T, screenUv, lightDir
+            col, uv, vec2(7.5, 1.5), 0.0122, 1.0, 0.52, 13.9, T, screenUv, lightDir
           );
 
           // Optional thunder tint/flash (opt-in via VITE_WALLPAPER_THUNDER=true).
@@ -335,9 +401,9 @@ const RainPlane: React.FC<RainPlaneProps> = ({ paused, reducedMotion }) => {
             col *= 1.0 + lightning * 0.3;
           }
 
-          // Very gentle corner vignette that preserves edge brightness and icon legibility.
+          // Very gentle corner vignette preserving edge brightness and icon legibility.
           vec2 vc = screenUv - 0.5;
-          col *= 1.0 - dot(vc, vc) * 0.16;
+          col *= 1.0 - dot(vc, vc) * 0.14;
 
           float fade = uFadeSeconds <= 0.0 ? 1.0 : smoothstep(0.0, uFadeSeconds, T);
           gl_FragColor = linearToOutputTexel(vec4(col, fade));
