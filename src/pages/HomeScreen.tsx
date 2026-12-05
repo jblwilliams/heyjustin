@@ -1,4 +1,3 @@
-import type { MouseEvent } from 'react'
 import AppIcon from '../components/AppIcon'
 import './HomeScreen.css'
 
@@ -12,23 +11,30 @@ interface AppConfig {
 interface HomeScreenProps {
   /**
    * Whether the home screen is currently the active view
-   * Used to control visibility/interactions when apps are open
+   * Used to control interactions when apps are open
    */
   isHome: boolean
 
   /**
-   * Handler to open an app with animation from the tapped icon
-   * @param appName - Display name of the app
-   * @param path - Route path to navigate to
-   * @param event - Mouse event for calculating animation origin
+   * Whether sibling icons should subtly recede while an app is open/opening
    */
-  onOpenApp: (appName: string, path: string, event: MouseEvent<HTMLElement>) => void
+  receded: boolean
+
+  /**
+   * Current OS transition phase so sibling icons animate only during active
+   * opening/closing transitions
+   */
+  transitionState: 'idle' | 'opening' | 'closing'
 
   /**
    * Id of the app whose icon is currently being stood in for by the app window
-   * mid-morph. That icon hides so it isn't seen behind the window.
    */
   vacatedIcon?: string | null
+
+  /**
+   * Handler to open an app
+   */
+  onOpenApp: (path: string) => void
 }
 
 const apps: AppConfig[] = [
@@ -64,18 +70,33 @@ const apps: AppConfig[] = [
   },
 ]
 
-function HomeScreen({ isHome, onOpenApp, vacatedIcon = null }: HomeScreenProps): React.JSX.Element {
+function HomeScreen({
+  isHome,
+  receded,
+  transitionState,
+  vacatedIcon = null,
+  onOpenApp,
+}: HomeScreenProps): React.JSX.Element {
+  const classes = [
+    'home-screen',
+    !isHome ? 'home-screen--inactive' : '',
+    receded ? 'home-screen--receded' : '',
+    transitionState !== 'idle' ? `home-screen--${transitionState}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
-    <div className={`home-screen ${!isHome ? 'home-screen--inactive' : ''}`}>
+    <div className={classes}>
       <div className="home-screen__grid">
-        {apps.map((app, index) => (
+        {apps.map((app) => (
           <AppIcon
             key={app.id}
+            appId={app.id}
             name={app.name}
             icon={app.icon}
-            onClick={(event) => onOpenApp(app.name, app.path, event)}
-            animationDelay={index * 50}
             vacated={app.id === vacatedIcon}
+            onClick={() => onOpenApp(app.path)}
           />
         ))}
       </div>

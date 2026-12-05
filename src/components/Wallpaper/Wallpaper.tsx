@@ -24,6 +24,7 @@ export const Wallpaper: React.FC<WallpaperProps> = ({
   dropCount = 300,
   seed = 42,
   variant = 'default',
+  paused = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 640, height: 960 });
@@ -69,6 +70,7 @@ export const Wallpaper: React.FC<WallpaperProps> = ({
         drops={drops}
         width={dimensions.width}
         height={dimensions.height}
+        paused={paused}
       />
 
       {/* Content layer */}

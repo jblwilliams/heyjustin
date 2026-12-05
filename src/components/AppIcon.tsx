@@ -3,6 +3,11 @@ import './AppIcon.css'
 
 interface AppIconProps {
   /**
+   * Stable app identifier for live icon geometry lookup (e.g. "photos")
+   */
+  appId: string
+
+  /**
    * Display name shown below the icon
    */
   name: string
@@ -13,19 +18,12 @@ interface AppIconProps {
   icon: string
 
   /**
-   * Click handler when icon is tapped
-   * Receives the MouseEvent so parent can compute animation origin
+   * Click handler when icon is tapped or activated via keyboard
    */
   onClick: (event: MouseEvent<HTMLButtonElement>) => void
 
   /**
-   * Optional animation delay for staggered entrance
-   */
-  animationDelay?: number
-
-  /**
-   * Hides the icon glyph while the app window is standing in for it mid-morph,
-   * so the icon isn't visible behind the window
+   * Hides the icon glyph while the app window is standing in for it mid-morph
    */
   vacated?: boolean
 }
@@ -34,37 +32,30 @@ interface AppIconProps {
  * AppIcon Component
  *
  * Renders an iOS 6-style app icon with glossy overlay,
- * rounded corners, drop shadows, and press animations.
+ * rounded corners, drop shadows, and authentic press dimming.
  */
 function AppIcon({
+  appId,
   name,
   icon,
   onClick,
-  animationDelay = 0,
-  vacated = false
+  vacated = false,
 }: AppIconProps): React.JSX.Element {
   const [isPressed, setIsPressed] = useState<boolean>(false)
 
   const handlePressStart = (): void => setIsPressed(true)
-  const handlePressEnd = (event: MouseEvent<HTMLButtonElement>): void => {
-    setIsPressed(false)
-    onClick(event)
-  }
-  const handlePressCancel = (): void => setIsPressed(false)
+  const handlePressEnd = (): void => setIsPressed(false)
 
   return (
     <button
+      type="button"
+      data-app-id={appId}
       className={`app-icon ${isPressed ? 'app-icon--pressed' : ''} ${vacated ? 'app-icon--vacated' : ''}`}
-      onMouseDown={handlePressStart}
-      onMouseUp={handlePressEnd}
-      onMouseLeave={handlePressCancel}
-      onTouchStart={handlePressStart}
-      onTouchEnd={(event) => {
-        setIsPressed(false)
-        onClick(event as unknown as MouseEvent<HTMLButtonElement>)
-      }}
-      onTouchCancel={handlePressCancel}
-      style={{ animationDelay: `${animationDelay}ms` }}
+      onPointerDown={handlePressStart}
+      onPointerUp={handlePressEnd}
+      onPointerLeave={handlePressEnd}
+      onPointerCancel={handlePressEnd}
+      onClick={onClick}
       aria-label={`Open ${name}`}
     >
       {/* The former app-icon__highlight sibling is gone - the top edge light is

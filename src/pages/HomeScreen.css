@@ -29,9 +29,31 @@
   row-gap: 20px;
   padding: 24px 16px 100px;
   flex: 1;
+}
 
-  /* Fade in animation for icons */
-  animation: fadeIn 0.5s ease-out;
+/* ============================================
+   HOME SCREEN RECEDE TRANSITION
+   Sibling icons and the dock subtly recede while the tapped app
+   morphs out of or collapses back into its exact resting icon slot.
+   Target icon geometry stays completely untouched (invariant).
+   ============================================ */
+.home-screen--opening .app-icon:not(.app-icon--vacated) {
+  will-change: transform, opacity;
+  transition:
+    transform var(--animation-app-open) var(--ios-launch-ease),
+    opacity 0.24s ease-out;
+}
+
+.home-screen--closing .app-icon:not(.app-icon--vacated) {
+  will-change: transform, opacity;
+  transition:
+    transform var(--animation-app-close) var(--ios-launch-ease),
+    opacity 0.26s ease-out;
+}
+
+.home-screen--receded .app-icon:not(.app-icon--vacated) {
+  transform: translate3d(0, 0, 0) scale(0.94);
+  opacity: 0.35;
 }
 
 /* ============================================
@@ -41,7 +63,7 @@
   position: absolute;
   bottom: 16px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate3d(-50%, 0, 0);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -78,20 +100,43 @@
     /* External shadow - floating effect */
     0 6px 20px rgba(0, 0, 0, 0.30),
     0 2px 6px rgba(0, 0, 0, 0.20);
-
-  /* Subtle animation on load */
-  animation: dockSlideUp 0.6s var(--spring-bounce);
 }
 
-/* Dock slide up animation */
-@keyframes dockSlideUp {
-  0% {
-    opacity: 0;
-    transform: translateX(-50%) translateY(20px);
+.home-screen--opening .dock {
+  will-change: transform, opacity;
+  transition:
+    transform var(--animation-app-open) var(--ios-launch-ease),
+    opacity 0.24s ease-out;
+}
+
+.home-screen--closing .dock {
+  will-change: transform, opacity;
+  transition:
+    transform var(--animation-app-close) var(--ios-launch-ease),
+    opacity 0.26s ease-out;
+}
+
+.home-screen--receded .dock {
+  transform: translate3d(-50%, 24px, 0);
+  opacity: 0.25;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-screen--opening .app-icon:not(.app-icon--vacated),
+  .home-screen--closing .app-icon:not(.app-icon--vacated),
+  .home-screen--opening .dock,
+  .home-screen--closing .dock {
+    transition: opacity 0.18s ease-out;
   }
-  100% {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
+
+  .home-screen--receded .app-icon:not(.app-icon--vacated) {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0;
+  }
+
+  .home-screen--receded .dock {
+    transform: translate3d(-50%, 0, 0);
+    opacity: 0;
   }
 }
 

@@ -1,10 +1,9 @@
 import {
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
-  type MouseEvent,
-  type CSSProperties,
 } from 'react'
 import {
   BrowserRouter as Router,
@@ -12,6 +11,7 @@ import {
   Route,
   useNavigate,
   useLocation,
+  type Location,
 } from 'react-router-dom'
 import DeviceFrame from './components/DeviceFrame'
 import HomeScreen from './pages/HomeScreen'
@@ -22,35 +22,137 @@ import PortfolioApp from './pages/PortfolioApp'
 import TalksApp from './pages/TalksApp'
 import { notes } from '@/data/notes'
 import { getTalkBySlug } from '@/data/talks'
+import { IOS6_EASE, prefersReducedMotion } from '@/utils/motion'
 import { Wallpaper } from './components/Wallpaper'
 import './styles/variables.css'
 import './App.css'
 
-type AnimationState = 'idle' | 'opening' | 'closing'
-type Origin = {
-  x: number
-  y: number
-  scaleX: number
-  scaleY: number
-  uniform: number
-  standLeft: number
-  standTop: number
-  standWidth: number
-  standHeight: number
-  radius: string
-} | null
+type TransitionState = 'idle' | 'opening' | 'closing'
+
+interface IconGeometry {
+  screenW: number
+  screenH: number
+  iconW: number
+  iconH: number
+  dx: number
+  dy: number
+  scale: number
+  cropX0: number
+  cropY0: number
+  radius: number
+}
+
+const APP_OPEN_EASE = 'cubic-bezier(0.22, 0.61, 0.36, 1)'
+const APP_OPEN_DURATION = 360
+const APP_CLOSE_DURATION = 340
+const REDUCED_MOTION_DURATION = 180
+const MORPH_STEPS = 8
+
+const getAppIdFromPath = (pathname: string): string | null => {
+  if (pathname === '/') return null
+  if (pathname === '/notes' || pathname.startsWith('/notes/')) return 'notes'
+  if (pathname === '/photos' || pathname.startsWith('/photos/')) return 'photos'
+  if (pathname === '/about' || pathname.startsWith('/about/')) return 'about'
+  if (pathname === '/portfolio' || pathname.startsWith('/portfolio/')) return 'portfolio'
+  if (pathname === '/talks' || pathname.startsWith('/talks/')) return 'talks'
+  return null
+}
+
+const measureIconGeometry = (
+  screenEl: HTMLElement | null,
+  appId: string | null,
+): IconGeometry | null => {
+  if (!screenEl || !appId) return null
+  const iconEl = screenEl.querySelector<HTMLElement>(`[data-app-id="${appId}"] .app-icon__image`)
+  if (!iconEl) return null
+
+  const screenRect = screenEl.getBoundingClientRect()
+  const iconRect = iconEl.getBoundingClientRect()
+  if (
+    screenRect.width <= 0 ||
+    screenRect.height <= 0 ||
+    iconRect.width <= 0 ||
+    iconRect.height <= 0
+  ) {
+    return null
+  }
+
+  const screenW = screenRect.width
+  const screenH = screenRect.height
+  const iconW = iconRect.width
+  const iconH = iconRect.height
+  const iconX = iconRect.left - screenRect.left
+  const iconY = iconRect.top - screenRect.top
+
+  // Uniform scale keeps app content completely undistorted while covering the
+  // square icon footprint; clip-path crops the longer axis symmetrically.
+  const scale = Math.max(iconW / screenW, iconH / screenH)
+  const dx = iconX + iconW / 2 - screenW / 2
+  const dy = iconY + iconH / 2 - screenH / 2
+  const cropX0 = Math.max(0, (screenW - iconW / scale) / 2)
+  const cropY0 = Math.max(0, (screenH - iconH / scale) / 2)
+  const parsedRadius = Number.parseFloat(window.getComputedStyle(iconEl).borderTopLeftRadius)
+  const radius = Number.isFinite(parsedRadius) ? parsedRadius : 10.5
+
+  return {
+    screenW,
+    screenH,
+    iconW,
+    iconH,
+    dx,
+    dy,
+    scale,
+    cropX0,
+    cropY0,
+    radius,
+  }
+}
+
+const buildIconMorphKeyframes = (
+  geom: IconGeometry,
+  direction: 'opening' | 'closing',
+): Keyframe[] => {
+  const frames: Keyframe[] = []
+
+  for (let i = 0; i <= MORPH_STEPS; i++) {
+    const t = i / MORPH_STEPS
+    const k = direction === 'opening' ? t : 1 - t
+    const scale = geom.scale + (1 - geom.scale) * k
+    const tx = geom.dx * (1 - k)
+    const ty = geom.dy * (1 - k)
+    const visW = geom.iconW + (geom.screenW - geom.iconW) * k
+    const visH = geom.iconH + (geom.screenH - geom.iconH) * k
+    const cropX = Math.max(0, (geom.screenW - visW / scale) / 2)
+    const cropY = Math.max(0, (geom.screenH - visH / scale) / 2)
+    const localR = (geom.radius * (1 - k)) / scale
+
+    frames.push({
+      transform: `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`,
+      clipPath: `inset(${cropY}px ${cropX}px ${cropY}px ${cropX}px round ${localR}px)`,
+      offset: t,
+    })
+  }
+
+  return frames
+}
 
 function AppContent(): React.JSX.Element {
   const navigate = useNavigate()
   const location = useLocation()
   const screenRef = useRef<HTMLDivElement | null>(null)
   const appContainerRef = useRef<HTMLDivElement | null>(null)
+  const standInRef = useRef<HTMLDivElement | null>(null)
   const baseTitleRef = useRef<string>(document.title)
+  const activeAnimationsRef = useRef<Animation[]>([])
+  const activeAnimAppRef = useRef<string | null>(null)
+  const latestLocationRef = useRef<Location>(location)
 
   const [time, setTime] = useState<Date>(new Date())
-  const [animationState, setAnimationState] = useState<AnimationState>('idle')
-  const [activeApp, setActiveApp] = useState<string | null>(null)
-  const [origin, setOrigin] = useState<Origin>(null)
+  const [displayedLocation, setDisplayedLocation] = useState<Location>(location)
+  const [transitionState, setTransitionState] = useState<TransitionState>('idle')
+  const [homeReceded, setHomeReceded] = useState<boolean>(location.pathname !== '/')
+
+  latestLocationRef.current = location
 
   useEffect(() => {
     const timer = setInterval(() => setTime(new Date()), 60000)
@@ -58,6 +160,8 @@ function AppContent(): React.JSX.Element {
   }, [])
 
   const isHome = location.pathname === '/'
+  const isDisplayedHome = displayedLocation.pathname === '/'
+  const displayedAppId = getAppIdFromPath(displayedLocation.pathname)
 
   useEffect(() => {
     const baseTitle = baseTitleRef.current || 'Justin Williams'
@@ -104,149 +208,220 @@ function AppContent(): React.JSX.Element {
     return setTitle()
   }, [location.pathname])
 
-  const openApp = useCallback(
-    (appName: string, path: string, event: MouseEvent<HTMLElement>): void => {
-      // Measure the icon glyph, not the button - the button also wraps the label,
-      // which would push the origin below the icon and overstate its width.
-      const button = event.currentTarget as HTMLElement
-      const iconEl = button.querySelector('.app-icon__image') ?? button
-      const iconRect = iconEl.getBoundingClientRect()
-      const screenRect = screenRef.current?.getBoundingClientRect()
+  // Drive OS launch/minimize transitions directly from router location changes so
+  // Home button presses, icon taps, deep links, and browser Back/Forward all
+  // share one consistent, interruptible icon-to-window morph.
+  useLayoutEffect(() => {
+    if (location.key === displayedLocation.key && location.pathname === displayedLocation.pathname) {
+      return
+    }
 
-      // A zero-sized rect (hidden tab, not yet laid out) would make the scale
-      // divisions non-finite; fall back to the keyframes' own defaults instead.
-      if (screenRect && screenRect.width > 0 && screenRect.height > 0) {
-        // Icon geometry in the screen's own coordinate space
-        const iconX = iconRect.left - screenRect.left
-        const iconY = iconRect.top - screenRect.top
-        const scaleX = iconRect.width / screenRect.width
-        const scaleY = iconRect.height / screenRect.height
+    const wasHome = displayedLocation.pathname === '/'
+    const goingHome = location.pathname === '/'
 
-        // The content scales by a single factor so it never deforms. Take the
-        // larger axis so it still covers the collapsed frame.
-        const uniform = Math.max(scaleX, scaleY)
+    if (goingHome && !wasHome) {
+      // Keep the current app mounted in displayedLocation while it shrinks into its icon.
+      setTransitionState('closing')
+      return
+    }
 
-        // Scaling about the icon's CENTRE does not land the box on the icon - it
-        // holds that point at the same *fractional* position inside the shrinking
-        // box, so the box settles near the icon rather than onto it. Solving
-        // left = originX * (1 - scaleX) for left === iconX gives the origin that
-        // makes the collapsed frame coincide with the icon exactly.
-        const originX = iconX / (1 - scaleX)
-        const originY = iconY / (1 - scaleY)
+    if (!goingHome && (wasHome || transitionState === 'closing')) {
+      setDisplayedLocation(location)
+      setTransitionState('opening')
+      return
+    }
 
-        // The frame and the content share that origin, so together they compose
-        // to a uniform scale of `uniform` about it. Inverting that mapping gives
-        // where the stand-in must sit to land on the icon.
-        setOrigin({
-          x: originX,
-          y: originY,
-          scaleX,
-          scaleY,
-          uniform,
-          standLeft: originX + (iconX - originX) / uniform,
-          standTop: originY + (iconY - originY) / uniform,
-          standWidth: iconRect.width / uniform,
-          standHeight: iconRect.height / uniform,
-          // Read the icon's own radius rather than assuming the token - it steps
-          // up from 13px to 15px at the tablet breakpoint.
-          radius: window.getComputedStyle(iconEl).borderTopLeftRadius,
-        })
+    // Intra-app navigation (e.g. /notes -> /notes/:slug) updates immediately.
+    setDisplayedLocation(location)
+  }, [location, displayedLocation, transitionState])
+
+  // Execute WAAPI transform + clip-path icon morph + stand-in crossfade.
+  // Live-measures the icon by appId right before animating so deep links and
+  // post-resize closes always land squarely on the current icon tile.
+  useLayoutEffect(() => {
+    const node = appContainerRef.current
+    if (!node || transitionState === 'idle') return
+
+    const isOpening = transitionState === 'opening'
+    const reduced = prefersReducedMotion()
+    const appId = getAppIdFromPath(displayedLocation.pathname)
+    const standIn = standInRef.current
+    let cancelled = false
+    let rafId = 0
+
+    // Capture progress if reversing an in-flight transition for the same app.
+    let reverseProgress: number | null = null
+    if (activeAnimationsRef.current.length > 0) {
+      if (activeAnimAppRef.current === appId) {
+        const timing = activeAnimationsRef.current[0].effect?.getComputedTiming()
+        if (typeof timing?.progress === 'number' && timing.progress > 0 && timing.progress < 1) {
+          reverseProgress = timing.progress
+        }
+      }
+      activeAnimationsRef.current.forEach(a => a.cancel())
+      activeAnimationsRef.current = []
+    }
+    activeAnimAppRef.current = appId
+
+    const geom = !reduced ? measureIconGeometry(screenRef.current, appId) : null
+
+    if (standIn) {
+      if (geom) {
+        standIn.style.left = `${geom.cropX0}px`
+        standIn.style.top = `${geom.cropY0}px`
+        standIn.style.width = `${geom.iconW / geom.scale}px`
+        standIn.style.height = `${geom.iconH / geom.scale}px`
+        standIn.style.setProperty('--stand-scale', String(geom.scale))
       } else {
-        setOrigin(null)
+        standIn.style.opacity = '0'
+      }
+    }
+
+    const clearInlineStyles = (): void => {
+      node.style.transform = ''
+      node.style.clipPath = ''
+      node.style.opacity = ''
+      if (standIn) {
+        standIn.style.opacity = ''
+      }
+    }
+
+    const startAnimation = (): void => {
+      if (cancelled) return
+      setHomeReceded(isOpening)
+
+      const duration = reduced
+        ? REDUCED_MOTION_DURATION
+        : isOpening
+          ? APP_OPEN_DURATION
+          : APP_CLOSE_DURATION
+      const easing = reduced ? 'ease-out' : isOpening ? APP_OPEN_EASE : IOS6_EASE
+      const animations: Animation[] = []
+
+      if (geom) {
+        animations.push(
+          node.animate(buildIconMorphKeyframes(geom, transitionState), {
+            duration,
+            easing,
+            fill: 'forwards',
+          }),
+        )
+
+        if (standIn) {
+          const standKeyframes: Keyframe[] = isOpening
+            ? [
+                { opacity: 1, offset: 0 },
+                { opacity: 0, offset: 0.28 },
+                { opacity: 0, offset: 1 },
+              ]
+            : [
+                { opacity: 0, offset: 0 },
+                { opacity: 0, offset: 0.72 },
+                { opacity: 1, offset: 1 },
+              ]
+          animations.push(
+            standIn.animate(standKeyframes, { duration, easing: 'linear', fill: 'forwards' }),
+          )
+        }
+      } else {
+        animations.push(
+          node.animate(
+            isOpening ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
+            { duration, easing, fill: 'forwards' },
+          ),
+        )
       }
 
-      setActiveApp(appName.toLowerCase())
-      setAnimationState('opening')
+      if (reverseProgress !== null) {
+        const seekMs = duration * (1 - reverseProgress)
+        animations.forEach((a) => {
+          a.currentTime = seekMs
+        })
+      }
+
+      activeAnimationsRef.current = animations
+
+      Promise.all(animations.map(a => a.finished))
+        .then(() => {
+          if (cancelled) return
+          if (isOpening) {
+            clearInlineStyles()
+          } else {
+            setDisplayedLocation(latestLocationRef.current)
+          }
+          setTransitionState('idle')
+        })
+        .catch(() => {
+          // Cancelled due to interruption or unmount.
+        })
+    }
+
+    if (isOpening) {
+      // Park newly mounted app at its starting icon frame so React's mount &
+      // initial layout finish before frame 0 of the morph begins.
+      if (geom) {
+        const startFrame = buildIconMorphKeyframes(geom, 'opening')[0]
+        node.style.transform = String(startFrame.transform ?? '')
+        node.style.clipPath = String(startFrame.clipPath ?? '')
+        if (standIn) standIn.style.opacity = '1'
+      } else {
+        node.style.opacity = '0'
+      }
+      rafId = window.requestAnimationFrame(startAnimation)
+    } else {
+      startAnimation()
+    }
+
+    return () => {
+      cancelled = true
+      window.cancelAnimationFrame(rafId)
+      // On close finish this runs right after React applies app-container--hidden
+      // and restores the real icon, preventing any 1-frame flash.
+      activeAnimationsRef.current.forEach(a => a.cancel())
+      activeAnimationsRef.current = []
+      clearInlineStyles()
+    }
+  }, [displayedLocation.pathname, transitionState])
+
+  const openApp = useCallback(
+    (path: string): void => {
       navigate(path)
     },
     [navigate],
   )
 
-  // Note: We don't reset animationState after closing - keeping 'closing' preserves
-  // the animation end state (via CSS forwards) which prevents a flash.
   const closeApp = useCallback((): void => {
     if (isHome) return
-    setAnimationState('closing')
-  }, [isHome])
+    navigate('/')
+  }, [isHome, navigate])
 
-  // Let the CSS animations run to completion rather than racing them with
-  // timeouts - dropping the class early would snap the window to its end state.
-  useEffect(() => {
-    const node = appContainerRef.current
-    if (!node || animationState === 'idle') return
-
-    const finish = (): void => {
-      if (animationState === 'opening') setAnimationState('idle')
-      else navigate('/')
-    }
-
-    const expected = animationState === 'opening' ? 'appOpen' : 'appClose'
-    const handleAnimationEnd = (event: AnimationEvent): void => {
-      if (event.target !== node) return
-      if (event.animationName !== expected) return
-      finish()
-    }
-
-    node.addEventListener('animationend', handleAnimationEnd)
-
-    // Safety net for when the animation never fires at all - a backgrounded tab,
-    // or animations disabled. Derived from the stylesheet's own duration so the
-    // two can't drift apart.
-    const style = window.getComputedStyle(node)
-    const declared =
-      (parseFloat(style.animationDuration) + parseFloat(style.animationDelay)) * 1000
-    const fallback = window.setTimeout(finish, (Number.isFinite(declared) ? declared : 400) + 80)
-
-    return () => {
-      node.removeEventListener('animationend', handleAnimationEnd)
-      window.clearTimeout(fallback)
-    }
-  }, [animationState, navigate])
-
-  // The window and the icon are two halves of one object, so exactly one of them
-  // is ever visible: whenever the window is on screen the icon steps aside, and
-  // the moment the window hides the icon comes back - in the same commit, so
-  // there's no frame where both or neither is showing.
-  const isWindowHidden = isHome && animationState !== 'opening'
-  const vacatedIcon = isWindowHidden ? null : activeApp
+  const isWindowHidden = isDisplayedHome && transitionState === 'idle'
+  const isWallpaperPaused = !isHome && transitionState === 'idle'
+  const vacatedIcon = isWindowHidden ? null : displayedAppId
 
   const getAppContainerClasses = (): string => {
     const classes = ['app-container']
-    if (animationState === 'opening') classes.push('app-container--opening')
-    else if (animationState === 'closing') classes.push('app-container--closing')
-    if (activeApp) classes.push(`app-container--${activeApp}`)
+    if (transitionState === 'opening') classes.push('app-container--opening')
+    else if (transitionState === 'closing') classes.push('app-container--closing')
     if (isWindowHidden) classes.push('app-container--hidden')
     return classes.join(' ')
-  }
-
-  const getAppContainerStyle = (): CSSProperties | undefined => {
-    if (!origin) return undefined
-    return {
-      '--app-origin-x': `${origin.x}px`,
-      '--app-origin-y': `${origin.y}px`,
-      '--app-start-scale-x': origin.scaleX,
-      '--app-start-scale-y': origin.scaleY,
-      '--app-start-uniform': origin.uniform,
-      '--app-stand-left': `${origin.standLeft}px`,
-      '--app-stand-top': `${origin.standTop}px`,
-      '--app-stand-width': `${origin.standWidth}px`,
-      '--app-stand-height': `${origin.standHeight}px`,
-      '--app-icon-radius': origin.radius,
-    } as CSSProperties
   }
 
   return (
     <DeviceFrame time={time} isHome={isHome} onHomePress={closeApp}>
       <div ref={screenRef} className="device-screen">
-        <Wallpaper dropCount={200} seed={2007} />
-        <HomeScreen isHome={isHome} onOpenApp={openApp} vacatedIcon={vacatedIcon} />
-        <div
-          ref={appContainerRef}
-          className={getAppContainerClasses()}
-          style={getAppContainerStyle()}
-        >
+        <Wallpaper dropCount={200} seed={2007} paused={isWallpaperPaused} />
+        <HomeScreen
+          isHome={isHome}
+          receded={homeReceded}
+          transitionState={transitionState}
+          vacatedIcon={vacatedIcon}
+          onOpenApp={openApp}
+        />
+        <div ref={appContainerRef} className={getAppContainerClasses()}>
           <div className="app-container__viewport">
-            <Routes>
+            <Routes location={displayedLocation}>
+              <Route path="/" element={null} />
               <Route path="/notes" element={<NotesApp />} />
               <Route path="/notes/:slug" element={<NotesApp />} />
               <Route path="/about" element={<AboutApp />} />
@@ -255,15 +430,13 @@ function AppContent(): React.JSX.Element {
               <Route path="/talks" element={<TalksApp />} />
               <Route path="/talks/:slug" element={<TalksApp />} />
             </Routes>
-            {/* Needs the measured icon geometry to size itself, so it only
-                renders when we actually have an origin to morph from. */}
-            {activeApp && origin && (
+            {displayedAppId && (
               <div
-                className={`app-container__icon app-icon__image--${activeApp}`}
+                ref={standInRef}
+                className={`app-container__icon app-icon__image--${displayedAppId}`}
                 aria-hidden="true"
               >
                 <div className="app-icon__gloss" />
-                <div className="app-icon__highlight" />
               </div>
             )}
           </div>

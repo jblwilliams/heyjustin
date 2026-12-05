@@ -261,13 +261,19 @@ const RainPlane: React.FC<{ width: number; height: number }> = ({ width, height 
   );
 };
 
-export const RainPhysicsRenderer: React.FC<RendererProps> = ({ width, height, className }) => {
+export const RainPhysicsRenderer: React.FC<RendererProps> = ({
+  width,
+  height,
+  className,
+  paused = false,
+}) => {
   return (
     <div
       className={className}
       style={{ width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 }}
     >
       <Canvas
+        frameloop={paused ? 'demand' : 'always'}
         orthographic
         camera={{ position: [0, 0, 10], zoom: 1 }}
         dpr={[1, 2]}

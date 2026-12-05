@@ -54,12 +54,18 @@
   pointer-events: none;
 }
 
-/* Title */
+/* Title transition container (iOS 6 UINavigationBar push/pop) */
+.photos-header__titles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
 .photos-header__title {
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
   font-size: 20px;
   font-weight: 700;
   color: #fff;
@@ -67,34 +73,65 @@
   margin: 0;
   z-index: 1;
   white-space: nowrap;
+  will-change: transform, opacity;
+  transition:
+    transform 0.32s var(--ios-nav-ease),
+    opacity 0.28s ease;
+}
+
+.photos-header__title--active {
+  opacity: 1;
+  transform: translate3d(-50%, -50%, 0);
+}
+
+.photos-header__title--pushed {
+  opacity: 0;
+  transform: translate3d(calc(-50% - 36px), -50%, 0);
+}
+
+.photos-header__title--incoming {
+  opacity: 0;
+  transform: translate3d(calc(-50% + 36px), -50%, 0);
 }
 
 /* Header Buttons */
 .photos-header__left,
 .photos-header__right {
-    z-index: 2;
-    min-width: 60px;
-    display: flex;
-    justify-content: center;
+  z-index: 2;
+  min-width: 60px;
+  display: flex;
+  justify-content: center;
 }
 .photos-header__left { justify-content: flex-start; }
 .photos-header__right { justify-content: flex-end; }
 
 /* Back Button */
 .photos-header__back {
-    background: linear-gradient(180deg, #5a6a7a 0%, #2a3a4a 100%);
-    border: 1px solid rgba(0,0,0,0.6);
-    border-radius: 4px;
-    color: #fff;
-    font-size: 12px;
-    font-weight: bold;
-    padding: 5px 12px;
-    text-shadow: 0 -1px 0 rgba(0,0,0,0.5);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
+  background: linear-gradient(180deg, #5a6a7a 0%, #2a3a4a 100%);
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  border-radius: 5px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: bold;
+  padding: 5px 12px;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(14px, 0, 0);
+  transition:
+    opacity 0.28s ease,
+    transform 0.32s var(--ios-nav-ease);
+}
+
+.photos-header__back--visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
 }
 
 .photos-header__back:active {
-    background: linear-gradient(180deg, #2a3a4a 0%, #5a6a7a 100%);
+  background: linear-gradient(180deg, #2a3a4a 0%, #5a6a7a 100%);
 }
 
 /* Bottom border */
@@ -112,115 +149,146 @@
    VIEWS CONTAINER
    ============================================ */
 .photos-body {
-    flex: 1;
-    position: relative;
-    overflow: hidden;
-    background: #000;
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #000;
 }
 
 /* Common View Styles */
 .photos-view {
-    position: absolute;
-    inset: 0;
-    overflow-y: auto;
-    background: #000;
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background: #000;
 }
 
-.photos-view--active { opacity: 1; z-index: 1; }
-.photos-view--hidden { opacity: 0; z-index: 2; pointer-events: none; }
-.photos-view--background { opacity: 0; z-index: 0; pointer-events: none; }
+.photos-view--active {
+  opacity: 1;
+  z-index: 2;
+}
+
+.photos-view--hidden {
+  opacity: 0;
+  z-index: 1;
+  pointer-events: none;
+}
 
 /* ============================================
    ALBUMS VIEW
-   Stacks of photos
+   iOS 6 iPad aspect-preserving photo print stacks
    ============================================ */
 .albums-list {
-    padding: 20px;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 20px;
+  padding: 20px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
 }
 
 .album-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    background: none;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-    transition: opacity 0.3s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 0.22s ease-out,
+    transform 0.26s var(--ios-launch-ease);
 }
 
-.album-item--fading {
+/* Sibling albums smoothly fade and recede as tapped album fans out */
+.album-item--fading-out {
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.95);
+  pointer-events: none;
+}
+
+/* Sibling albums glide back in during the second half of stack reformation */
+.album-item--revealing {
+  pointer-events: none;
+  animation: albumReveal 0.24s var(--ios-launch-ease) 0.13s both;
+}
+
+@keyframes albumReveal {
+  from {
     opacity: 0;
-    pointer-events: none;
-    transition: none;
+    transform: translate3d(0, 0, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
-.album-stack {
-    position: relative;
-    width: 140px;
-    height: 140px;
-    margin-bottom: 10px;
-}
-
-/* Stack styling logic */
-.album-stack__photo {
-    position: absolute;
-    inset: 0;
-    background-color: #eee;
-    background-size: cover;
-    background-position: center;
-    border: 4px solid #fff;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.5);
-    transition: transform 0.2s ease;
-}
-
-/* Bottom photo (rotated left) */
-.album-stack__photo:nth-child(1) {
-    transform: rotate(-4deg);
-    z-index: 1;
-}
-
-/* Middle photo (rotated right) */
-.album-stack__photo:nth-child(2) {
-    transform: rotate(3deg);
-    z-index: 2;
-}
-
-/* Top photo (straight) */
-.album-stack__photo:nth-child(3) {
-    transform: rotate(0deg);
-    z-index: 3;
-    /* Gloss overlay on top photo */
-    box-shadow: 0 4px 10px rgba(0,0,0,0.6);
-}
-
-/* Hover effect */
-.album-item:hover .album-stack__photo:nth-child(3) {
-    transform: scale(1.02);
-}
-
-.album-item--animating .album-stack {
+/* Target album's resting stack hides cleanly in the exact commit FanOutTransition mounts */
+.album-item--stack-hidden .album-stack {
   opacity: 0;
   transition: none;
 }
 
 .album-info {
-    text-align: center;
+  text-align: center;
+  opacity: 1;
+  transition: opacity 0.18s ease-out;
+}
+
+.album-item--label-out .album-info {
+  opacity: 0;
+}
+
+.album-item--label-revealing .album-info {
+  animation: fadeIn 0.2s ease-out 0.14s both;
+}
+
+.album-stack {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  margin-bottom: 10px;
+}
+
+/* Individual aspect-preserving photo prints centered in the stack */
+.album-stack__photo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background-color: #111;
+  background-size: cover;
+  background-position: center;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 3px 9px rgba(0, 0, 0, 0.58);
+  transform: translate3d(-50%, -50%, 0) rotate(var(--stack-rot, 0deg));
+  transition: transform 0.2s ease;
+}
+
+.album-stack__photo--top {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .album-item:hover .album-stack__photo--top {
+    transform: translate3d(-50%, -50%, 0) rotate(var(--stack-rot, 0deg)) scale(1.03);
+  }
 }
 
 .album-title {
-    font-size: 14px;
-    font-weight: bold;
-    color: #fff;
-    margin-bottom: 2px;
+  font-size: 14px;
+  font-weight: bold;
+  color: #fff;
+  margin-bottom: 2px;
 }
 
 .album-count {
-    font-size: 12px;
-    color: #999;
+  font-size: 12px;
+  color: #999;
 }
 
 /* ============================================
@@ -250,14 +318,23 @@
   display: block;
   border: none;
   padding: 0;
-  background: transparent;
+  background-color: #111;
+  background-size: cover;
+  background-position: center;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease;
 }
 
-.photos-justified__item:hover {
-  transform: translateY(-1px);
-  transition: transform 0.15s ease;
+.photos-justified__item--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .photos-justified__item:hover {
+    transform: translateY(-1px);
+  }
 }
 
 .photos-justified__image {
@@ -270,116 +347,38 @@
 }
 
 /* ============================================
-   FULLSCREEN VIEWER
-   ============================================ */
-.photos-viewer {
-  position: absolute;
-  inset: 0;
-  background: #000;
-  display: flex;
-  flex-direction: column;
-  z-index: 100;
-  animation: fadeIn 0.25s ease-out;
-}
-
-.photos-viewer__content {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  position: relative;
-  overflow: hidden;
-}
-
-.photos-viewer__image {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  animation: viewerZoomIn 0.3s var(--ios-launch-ease);
-}
-
-@keyframes viewerZoomIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Top Bar (Translucent) */
-.photos-viewer__top-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 44px;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(5px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 101;
-  border-bottom: 1px solid rgba(255,255,255,0.1);
-}
-
-.photos-viewer__back {
-  position: absolute;
-  left: 8px;
-  background: linear-gradient(to bottom, #4a80c0 0%, #10529d 100%);
-  border: 1px solid rgba(0,0,0,0.5);
-  border-radius: 4px;
-  color: #fff;
-  font-size: 12px;
-  font-weight: bold;
-  padding: 5px 10px;
-  text-shadow: 0 -1px 0 rgba(0,0,0,0.3);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.3);
-  cursor: pointer;
-}
-
-.photos-viewer__title {
-  color: #fff;
-  font-size: 16px;
-  font-weight: 600;
-  text-shadow: 0 -1px 0 rgba(0,0,0,0.5);
-}
-
-/* Bottom Bar (Translucent) */
-.photos-viewer__bottom-bar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 44px;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(5px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 40px;
-  z-index: 101;
-  border-top: 1px solid rgba(255,255,255,0.1);
-}
-
-.photos-viewer__action {
-  background: none;
-  border: none;
-  color: #fff;
-  padding: 8px;
-  cursor: pointer;
-  opacity: 0.9;
-}
-
-/* ============================================
-   RESPONSIVE
+   RESPONSIVE & REDUCED MOTION
    ============================================ */
 @media (min-width: 768px) {
-    .albums-list {
-        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    }
+  .albums-list {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photos-header__title,
+  .photos-header__back,
+  .album-item,
+  .album-info {
+    transition-duration: 0.15s;
+    transition-delay: 0s;
+  }
+
+  .album-item--revealing,
+  .album-item--label-revealing .album-info {
+    animation: fadeIn 0.15s ease-out both;
+  }
+
+  .album-item--fading-out {
+    transform: none;
+  }
+
+  .photos-header__title--pushed,
+  .photos-header__title--incoming {
+    transform: translate3d(-50%, -50%, 0);
+  }
+
+  .photos-header__back {
+    transform: none;
+  }
 }
