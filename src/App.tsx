@@ -410,7 +410,7 @@ function AppContent(): React.JSX.Element {
   return (
     <DeviceFrame time={time} isHome={isHome} onHomePress={closeApp}>
       <div ref={screenRef} className="device-screen">
-        <Wallpaper dropCount={200} seed={2007} paused={isWallpaperPaused} />
+        <Wallpaper paused={isWallpaperPaused} />
         <HomeScreen
           isHome={isHome}
           receded={homeReceded}

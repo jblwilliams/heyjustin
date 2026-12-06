@@ -79,36 +79,3 @@
 .app-container__icon.app-icon__image--portfolio {
   box-shadow: none;
 }
-
-/* ============================================
-   WALLPAPER
-   iOS 6 style water droplet/ripple background
-   ============================================ */
-.wallpaper {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-wallpaper);
-
-  /* Fallback color */
-  background-color: #061219;
-
-  /* Image wallpaper */
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-
-/* Subtle water ripple texture overlay */
-.wallpaper__ripples {
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-radial-gradient(
-      ellipse at center,
-      transparent 0px,
-      transparent 40px,
-      rgba(255, 255, 255, 0.02) 41px,
-      transparent 42px
-    );
-  opacity: 0.6;
-}

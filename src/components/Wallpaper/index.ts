@@ -3,5 +3,4 @@
  */
 
 export { Wallpaper, default } from './Wallpaper';
-export { createDrops, createStreaks } from './raindrops';
-export type { Drop, WallpaperProps, RendererProps } from './types';
+export type { WallpaperProps, RendererProps } from './types';
